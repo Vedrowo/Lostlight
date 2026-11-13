@@ -244,7 +244,7 @@ public class SunlightControl : MonoBehaviour
 
         // Early-night segment (retreating from midnight toward morning)
         if (n <= nt)
-            // InverseLerp(nt, 0, n): at n=0 returns 1, at n=nt returns 0 — correct bell shape
+            // InverseLerp(nt, 0, n): at n=0 returns 1, at n=nt returns 0 â€” correct bell shape
             return Mathf.InverseLerp(nt, 0f, n);
 
         return 0f;

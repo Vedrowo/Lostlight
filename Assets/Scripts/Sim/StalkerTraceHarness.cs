@@ -1,0 +1,415 @@
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.AI;
+
+// Behaviour-equivalence harness for Stalker refactors (roadmap stage 2 onwards).
+// Inert unless the player is launched with:  -stalkerTrace <output file>
+//
+// Runs MainGame deterministically (fixed frame time, fixed random seed), drives the player with a
+// fixed script, and writes the Stalker's full observable state every frame. Two builds that behave
+// identically produce byte-identical trace files. See Documentation/CURRENT_ARCHITECTURE.md.
+[DefaultExecutionOrder(1000)]
+public class StalkerTraceHarness : MonoBehaviour
+{
+    const float FrameTime = 0.02f;
+    const int TotalFrames = 3000; // 60 game seconds
+    const int RandomSeed = 12345;
+
+    string outputPath;
+    StreamWriter writer;
+    readonly StringBuilder sb = new StringBuilder(512);
+    int frame;
+
+    StalkerMove stalker;
+    NavMeshAgent agent;
+    Animator animator;
+    PlayerMovement player;
+    Rigidbody playerBody;
+    PlayerCam playerCam;
+    PlayerHealth playerHealth;
+    Light flashlight;
+
+    Vector3 stalkerStart;
+    int phase;
+    float phaseStartTime;
+    float escapeSequenceSince = -1f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Bootstrap()
+    {
+        var args = System.Environment.GetCommandLineArgs();
+        int i = System.Array.IndexOf(args, "-stalkerTrace");
+        if (i < 0 || i + 1 >= args.Length) return;
+
+        Time.captureDeltaTime = FrameTime;
+        Random.InitState(RandomSeed);
+
+        var go = new GameObject("_StalkerTraceHarness");
+        var h = go.AddComponent<StalkerTraceHarness>();
+        h.outputPath = args[i + 1];
+
+        int s = System.Array.IndexOf(args, "-stalkerTraceScenario");
+        if (s >= 0 && s + 1 < args.Length) h.scenario = args[s + 1];
+    }
+
+    // "default": activation, chase, catch, stun, hits, death.
+    // "lose":    activation and detection, then the player is moved out of sight and hearing range.
+    // "contact": like default but the player keeps the real controller, standing still; catch, then hits.
+    // "input":   the real player controller driven through ScriptedInputSource (no Stalker involvement);
+    //            traces the player instead of the Stalker.
+    string scenario = "default";
+    ScriptedInputSource scripted;
+    FlashlightController flashlightController;
+
+    void Start()
+    {
+        stalker = FindAnyObjectByType<StalkerMove>();
+        player = FindAnyObjectByType<PlayerMovement>();
+        playerCam = FindAnyObjectByType<PlayerCam>();
+        playerHealth = FindAnyObjectByType<PlayerHealth>();
+        if (stalker == null || player == null)
+        {
+            Debug.LogError("[StalkerTrace] Stalker or player not found.");
+            Application.Quit(2);
+            return;
+        }
+        agent = stalker.GetComponent<NavMeshAgent>();
+        animator = stalker.animator;
+        flashlight = stalker.flashlightSpotlight;
+        playerBody = player.GetComponent<Rigidbody>();
+        stalkerStart = stalker.transform.position;
+
+        if (scenario == "input")
+        {
+            scripted = new ScriptedInputSource("bot:harness");
+            player.InputRouter.SetSource(scripted);
+        }
+        if (scenario == "keys")
+        {
+            // Virtual devices; a headless player has none, and is not "focused".
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior =
+                UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            virtualKeyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>("HarnessKeyboard");
+            virtualMouse = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>("HarnessMouse");
+        }
+        if (scenario == "input" || scenario == "keys")
+            flashlightController = FindAnyObjectByType<FlashlightController>();
+
+        writer = new StreamWriter(outputPath, false, new UTF8Encoding(false));
+        StalkerMove.SignalRaised += OnSignal;
+        Debug.Log($"[StalkerTrace] Writing {outputPath}");
+    }
+
+    void OnDestroy()
+    {
+        StalkerMove.SignalRaised -= OnSignal;
+        writer?.Dispose();
+    }
+
+    void OnSignal(StalkerMove s, StalkerSignal signal)
+    {
+        writer?.WriteLine($"SIGNAL f={frame} {signal}");
+    }
+
+    void Update()
+    {
+        if (writer == null) return;
+        RunScript();
+    }
+
+    // The scripted player. Positions are relative to the Stalker's start, so the script does not depend
+    // on where the player spawns. Every step depends only on game time and game state.
+    void RunScript()
+    {
+        if (scenario == "input" || scenario == "keys")
+        {
+            RunInputScript();
+            return;
+        }
+
+        var gm = GameManager.Instance;
+        GameState gs = gm != null ? gm.currentState : GameState.Exploration;
+        bool inCapture = gs == GameState.Caught || gs == GameState.Dragging || gs == GameState.Blackout || gs == GameState.GettingUp;
+
+        Vector3 away = (Vector3.zero - stalkerStart);
+        away.y = 0f;
+        away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
+
+        if (scenario == "contact")
+        {
+            // The player keeps the real controller (standing still through ScriptedInputSource) and lets
+            // the Stalker come to them: first catch, then, after waking, hits until death.
+            switch (phase)
+            {
+                case 0:
+                    scripted = new ScriptedInputSource("bot:harness");
+                    player.InputRouter.SetSource(scripted);
+                    Place(stalkerStart + away * 25f);
+                    phase = 1;
+                    break;
+                case 1:
+                    if (gs == GameState.EscapeSequence)
+                    {
+                        if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
+                        if (Time.time - escapeSequenceSince > 2f)
+                        {
+                            Vector3 dir = player.transform.position - stalker.transform.position;
+                            dir.y = 0f;
+                            dir = dir.sqrMagnitude > 0.01f ? dir.normalized : away;
+                            Place(stalker.transform.position + dir * 25f);
+                            phase = 2;
+                        }
+                    }
+                    break;
+            }
+            return;
+        }
+
+        // The harness moves the player itself; the controller would only fight it.
+        if (!inCapture && player.enabled) player.enabled = false;
+
+        if (scenario == "lose")
+        {
+            switch (phase)
+            {
+                case 0: // inside proximity activation and hearing range
+                    Place(stalkerStart + away * 25f);
+                    phase = 1;
+                    break;
+                case 1: // as soon as the chase starts, get far out of sight (60 m) and hearing (50 m) range
+                    if (stalker.IsChasing)
+                    {
+                        Place(stalkerStart + away * 150f);
+                        phase = 2;
+                    }
+                    break;
+            }
+            return;
+        }
+
+        switch (phase)
+        {
+            case 0: // stand 40 m away (outside proximity activation), looking at the Stalker
+                Place(stalkerStart + away * 40f);
+                phase = 1; phaseStartTime = Time.time;
+                break;
+
+            case 1: // keep looking for 0.6 s, so the Stalker counts as "seen"
+                Aim(stalker.transform.position + Vector3.up * stalker.eyeHeight);
+                if (Time.time - phaseStartTime > 0.6f) { phase = 2; phaseStartTime = Time.time; }
+                break;
+
+            case 2: // look away: sight activation, then the chase and the capture follow on their own
+                Aim(playerCam.transform.position + away * 10f);
+                if (gm != null && gm.hasBeenCaught) phase = 3;
+                else if (!stalker.activated && Time.time - phaseStartTime > 1.5f)
+                {
+                    // Sight activation did not happen (line of sight can be blocked by terrain):
+                    // step inside the proximity-activation radius instead.
+                    Place(stalkerStart + away * 25f);
+                    phase = 6;
+                }
+                break;
+
+            case 6: // proximity activation path; continue as in phase 2
+                if (gm != null && gm.hasBeenCaught) phase = 3;
+                break;
+
+            case 3: // wait for the capture sequence to finish
+                if (gs == GameState.EscapeSequence)
+                {
+                    if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
+                    if (Time.time - escapeSequenceSince > 2f)
+                    {
+                        // Stand 22 m from the Stalker with the flashlight on its eyes.
+                        Vector3 dir = player.transform.position - stalker.transform.position;
+                        dir.y = 0f;
+                        dir = dir.sqrMagnitude > 0.01f ? dir.normalized : away;
+                        Place(stalker.transform.position + dir * 22f);
+                        if (flashlight != null) flashlight.enabled = true;
+                        phase = 4; phaseStartTime = Time.time;
+                    }
+                }
+                break;
+
+            case 4: // keep the beam on the Stalker for 6 s, then switch it off and stand still
+                Aim(stalker.transform.position + Vector3.up * stalker.eyeHeight);
+                if (Time.time - phaseStartTime > 6f)
+                {
+                    if (flashlight != null) flashlight.enabled = false;
+                    phase = 5;
+                }
+                break;
+        }
+    }
+
+    // Drives the real PlayerMovement, PlayerCam and FlashlightController through the input layer only,
+    // the way the Player AI will. Timeline in game seconds.
+    struct InputStep
+    {
+        public Vector2 Move;
+        public bool Sprint, Crouch, Jump, Flashlight;
+        public Vector2 LookDegrees;
+    }
+
+    // The scripted timeline (game seconds), shared by the "input" and "keys" scenarios.
+    InputStep InputTimeline()
+    {
+        float t = Time.time;
+        var s = new InputStep();
+        if (t >= 0.5f && t < 3.5f) s.Move = new Vector2(0f, 1f);                            // walk
+        if (t >= 3.5f && t < 8.5f) { s.Move = new Vector2(0f, 1f); s.Sprint = true; }        // sprint until stamina runs out
+        if (t >= 8.5f && t < 10.5f) { s.Move = new Vector2(0f, 1f); s.Crouch = true; }       // crouch-walk
+        if (t >= 11.0f && t < 11.1f) s.Jump = true;                                         // jump
+        if (frame == 600 || frame == 850) s.Flashlight = true;                              // flashlight on, later off
+        if (t >= 12.0f && t < 13.5f) s.LookDegrees.x = 60f * Time.deltaTime;                // turn 90 degrees right
+        if (t >= 13.5f && t < 16.0f) s.Move = new Vector2(1f, 0f);                          // strafe right
+        if (t >= 14.0f && t < 14.5f) s.LookDegrees.y = 20f * Time.deltaTime;                // look up 10 degrees
+        return s;
+    }
+
+    // "input": through ScriptedInputSource. "keys": through virtual keyboard and mouse devices and the
+    // human KeyboardMouseInputSource, i.e. the full Input System path a person uses.
+    void RunInputScript()
+    {
+        InputStep s = InputTimeline();
+
+        if (scenario == "input")
+        {
+            scripted.Move = s.Move;
+            scripted.Sprint = s.Sprint;
+            scripted.Crouch = s.Crouch;
+            scripted.Jump = s.Jump;
+            if (s.Flashlight) scripted.PressFlashlight();
+            if (s.LookDegrees != Vector2.zero) scripted.AddLook(s.LookDegrees);
+            return;
+        }
+
+        var keys = new System.Collections.Generic.List<UnityEngine.InputSystem.Key>();
+        if (s.Move.y > 0f) keys.Add(UnityEngine.InputSystem.Key.W);
+        if (s.Move.y < 0f) keys.Add(UnityEngine.InputSystem.Key.S);
+        if (s.Move.x > 0f) keys.Add(UnityEngine.InputSystem.Key.D);
+        if (s.Move.x < 0f) keys.Add(UnityEngine.InputSystem.Key.A);
+        if (s.Sprint) keys.Add(UnityEngine.InputSystem.Key.LeftShift);
+        if (s.Crouch) keys.Add(UnityEngine.InputSystem.Key.LeftCtrl);
+        if (s.Jump) keys.Add(UnityEngine.InputSystem.Key.Space);
+        if (s.Flashlight) keys.Add(UnityEngine.InputSystem.Key.F);
+        UnityEngine.InputSystem.InputSystem.QueueStateEvent(virtualKeyboard,
+            new UnityEngine.InputSystem.LowLevel.KeyboardState(keys.ToArray()));
+
+        // Convert the wanted turn back into mouse movement with the human source's own formula.
+        if (s.LookDegrees != Vector2.zero)
+        {
+            var gs = GameSettings.Instance;
+            float k = KeyboardMouseInputSource.LegacyMouseAxisScale * Time.deltaTime;
+            Vector2 delta = new Vector2(s.LookDegrees.x / (k * gs.mouseSensitivityX), s.LookDegrees.y / (k * gs.mouseSensitivityY));
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(virtualMouse,
+                new UnityEngine.InputSystem.LowLevel.MouseState { delta = delta });
+        }
+    }
+
+    UnityEngine.InputSystem.Keyboard virtualKeyboard;
+    UnityEngine.InputSystem.Mouse virtualMouse;
+
+    void Place(Vector3 pos)
+    {
+        if (Physics.Raycast(pos + Vector3.up * 200f, Vector3.down, out RaycastHit hit, 400f))
+            pos.y = hit.point.y + 1f;
+        if (playerBody != null)
+        {
+            playerBody.position = pos;
+            playerBody.linearVelocity = Vector3.zero;
+        }
+        player.transform.position = pos;
+    }
+
+    void Aim(Vector3 worldPoint)
+    {
+        if (playerCam == null) return;
+        Vector3 dir = worldPoint - playerCam.transform.position;
+        if (dir.sqrMagnitude < 0.0001f) return;
+        playerCam.SetRotation(Quaternion.LookRotation(dir));
+    }
+
+    void LateUpdate()
+    {
+        if (writer == null) return;
+
+        var gm = GameManager.Instance;
+        sb.Clear();
+
+        if (scenario == "input" || scenario == "keys")
+        {
+            sb.Append("f=").Append(frame);
+            sb.Append(" t=").Append(F(Time.time, 2));
+            sb.Append(" p=").Append(V(player.transform.position));
+            if (playerBody != null) sb.Append(" v=").Append(V(playerBody.linearVelocity));
+            sb.Append(" stam=").Append(F(player.currentStamina, 3));
+            sb.Append(" crouch=").Append(B(player.IsCrouching));
+            sb.Append(" sprint=").Append(B(player.IsSprinting));
+            sb.Append(" noise=").Append(F(player.NoiseLevel, 3));
+            if (flashlightController != null) sb.Append(" light=").Append(B(flashlightController.IsOn));
+            if (playerCam != null) sb.Append(" cam=").Append(V(playerCam.transform.eulerAngles));
+            if (player.orientation != null) sb.Append(" ori=").Append(F(player.orientation.eulerAngles.y, 3));
+            if (gm != null) sb.Append(" gs=").Append(gm.currentState);
+            WriteLineAndAdvance(1000);
+            return;
+        }
+
+        sb.Append("f=").Append(frame);
+        sb.Append(" t=").Append(F(Time.time, 2));
+        sb.Append(" ph=").Append(phase);
+        sb.Append(" pos=").Append(V(stalker.transform.position));
+        sb.Append(" yaw=").Append(F(stalker.transform.eulerAngles.y, 3));
+        sb.Append(" mode=").Append(stalker.ModeName);
+        sb.Append(" act=").Append(B(stalker.activated));
+        sb.Append(" ch=").Append(B(stalker.IsChasing));
+        sb.Append(" se=").Append(B(stalker.IsSearching));
+        sb.Append(" st=").Append(B(stalker.IsStunned));
+        sb.Append(" at=").Append(B(stalker.IsAttacking));
+        sb.Append(" kill=").Append(B(stalker.killOnAttack));
+        if (agent != null)
+        {
+            sb.Append(" ag=").Append(B(agent.isStopped)).Append(B(agent.hasPath)).Append(B(agent.pathPending));
+            sb.Append(" spd=").Append(F(agent.speed, 3));
+            sb.Append(" dest=").Append(V(agent.destination));
+            sb.Append(" vel=").Append(V(agent.velocity));
+        }
+        if (animator != null)
+        {
+            sb.Append(" anim=")
+              .Append(B(animator.GetBool(stalker.walkParamName)))
+              .Append(B(animator.GetBool(stalker.runParamName)))
+              .Append(B(animator.GetBool(stalker.attackBoolName)))
+              .Append(B(animator.GetBool(stalker.triggeredBoolName)))
+              .Append(B(animator.GetBool("isStunned")));
+        }
+        if (gm != null) sb.Append(" gs=").Append(gm.currentState).Append(" caught=").Append(B(gm.hasBeenCaught));
+        if (playerHealth != null) sb.Append(" hp=").Append(playerHealth.CurrentHealth);
+        sb.Append(" p=").Append(V(player.transform.position));
+        sb.Append(" light=").Append(B(flashlight != null && flashlight.enabled));
+        WriteLineAndAdvance(TotalFrames);
+    }
+
+    void WriteLineAndAdvance(int totalFrames)
+    {
+        writer.WriteLine(sb.ToString());
+
+        frame++;
+        if (frame >= totalFrames)
+        {
+            writer.WriteLine("END");
+            writer.Flush();
+            writer.Dispose();
+            writer = null;
+            Debug.Log("[StalkerTrace] Finished.");
+            Application.Quit(0);
+        }
+    }
+
+    static string B(bool b) => b ? "1" : "0";
+    static string F(float v, int digits) => v.ToString("F" + digits, CultureInfo.InvariantCulture);
+    static string V(Vector3 v) => $"({F(v.x, 4)},{F(v.y, 4)},{F(v.z, 4)})";
+}

@@ -23,7 +23,7 @@ public class GameManager : MonoBehaviour
     [Header("Time of Day")]
     [Tooltip("Starting time in Exploration.")]
     public float explorationStartTime = 13f;
-    [Tooltip("Maximum time during Exploration — cycle stops here.")]
+    [Tooltip("Maximum time during Exploration â€” cycle stops here.")]
     public float explorationMaxTime = 24f;
     [Tooltip("Time set when player wakes up after being caught.")]
     public float nightTime = 24f;
@@ -33,14 +33,69 @@ public class GameManager : MonoBehaviour
     SunlightControl sunlight;
     bool timeCapped = false;
 
+    // State to return to when the Stalker stops chasing. Formerly StalkerMove.previousState.
+    GameState stalkerPreviousState;
+
     void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
 
+    void OnEnable()
+    {
+        StalkerMove.SignalRaised += HandleStalkerSignal;
+    }
+
+    void OnDisable()
+    {
+        StalkerMove.SignalRaised -= HandleStalkerSignal;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this)
+            RunLog.EndRun("scene_unloaded");
+    }
+
+    // Reproduces exactly the GameState changes StalkerMove used to make directly.
+    void HandleStalkerSignal(StalkerMove stalker, StalkerSignal signal)
+    {
+        if (Instance != this) return;
+
+        switch (signal)
+        {
+            case StalkerSignal.PlayerDetected:
+                if (currentState != GameState.Chased)
+                {
+                    stalkerPreviousState = currentState;
+                    SetState(GameState.Chased);
+                }
+                break;
+
+            case StalkerSignal.ChaseLost:
+                // Kept as found: only restores when the state is NOT Chased.
+                if (currentState != GameState.Chased)
+                    SetState(stalkerPreviousState);
+                break;
+
+            case StalkerSignal.SearchEnded:
+            case StalkerSignal.StunRecovered:
+                SetState(stalkerPreviousState);
+                break;
+
+            case StalkerSignal.PlayerCaught:
+                hasBeenCaught = true;
+                SetState(GameState.Caught);
+                break;
+        }
+    }
+
     void Start()
     {
+        if (Instance == this)
+            RunLog.BeginRun(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+
         sunlight = FindObjectOfType<SunlightControl>();
         if (sunlight != null)
         {
@@ -64,6 +119,11 @@ public class GameManager : MonoBehaviour
 
     public void SetState(GameState newState)
     {
+        RunLog.Event("game.state")
+            .Str("from", currentState.ToString())
+            .Str("to", newState.ToString())
+            .Send();
+
         currentState = newState;
         Debug.Log("Game State changed to: " + newState);
 

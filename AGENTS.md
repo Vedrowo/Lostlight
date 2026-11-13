@@ -1,0 +1,91 @@
+# Lostlight - Project Instructions
+
+This file is the entry point for any coding agent. Read it first, then follow the reading order below. Do not rely on earlier conversations; everything needed is in the repository.
+
+## What this project is
+- A first-person 3D horror game in Unity, and the practical part of a diploma thesis on intelligent enemy AI.
+- The enemy is "the Stalker". Its perception and decision-making are the research subject.
+- Unity version: 6000.3.2f1 (Unity 6.3).
+- Render pipeline: Universal Render Pipeline (URP) 17.3.0.
+- Main game scripts are in Assets/Scripts. Other project scripts exist in Assets/Scenes.
+- Packages include Input System, AI Navigation, Timeline, TextMesh Pro, and Unity Test Framework.
+
+## Current objectives
+- Build, in about two months from 2026-11-12, a working base: a restructured Stalker, an autonomous player bot, run logging, a reinforcement-learning Stalker brain, and a comparison against the scripted Stalker.
+- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
+- **Never start training of the enemy AI without the owner's explicit approval** (Documentation/DECISIONS.md, D17). Real training belongs to roadmap stage 7, after the game, Player AI and training environment are complete. Tooling checks with the throwaway smoke-test agent are not enemy AI training.
+
+## Documentation
+All documentation is in `Documentation/`. Read in this order:
+1. `Documentation/PROJECT_OVERVIEW.md` - purpose, constraints, status labels, file map.
+2. `Documentation/DECISIONS.md` - what has actually been decided, and why.
+3. `Documentation/TODO_AND_OPEN_QUESTIONS.md` - what is unresolved, and the risks.
+4. `Documentation/CURRENT_ARCHITECTURE.md` - what exists in the code today.
+5. `Documentation/PLANNED_ARCHITECTURE.md` - the proposed design and affected files.
+
+Read when relevant to the task:
+- `Documentation/ENEMY_AI_DESIGN.md`, `PLAYER_AI_DESIGN.md`, `MACHINE_LEARNING.md`, `DATA_COLLECTION.md`
+- `Documentation/IMPLEMENTATION_ROADMAP.md` - stages and dependencies (draft).
+- `Documentation/GAME_DESIGN_NOTES.md` - the owner's original design ideas.
+
+## Architectural constraints
+- The Stalker's decision step must stay swappable: scripted and learned brains share identical senses, memory and actions.
+- Neither the Stalker nor the player bot may read the other's true state for decisions. Both perceive through the shared sensing rules. Rewards and logs may use true state.
+- The player bot must drive the same player controller a human uses.
+- The real game (Assets/Scenes/MainGame.unity) must remain playable after every change. Training-only behaviour belongs behind a training mode or in the training scene.
+- Game mechanics must not be compromised to make the AI easier to build.
+
+## Current priorities
+1. Resolve the items under "Waiting on the owner" in `Documentation/TODO_AND_OPEN_QUESTIONS.md`.
+2. Then follow `Documentation/IMPLEMENTATION_ROADMAP.md` in order, from stage 1, one stage at a time on the owner's instruction.
+
+## Documentation rules
+- Update the documentation in the same change as the code or decision it describes.
+- Mark every statement with its status: VERIFIED, DECIDED, PROPOSED or OPEN (defined in PROJECT_OVERVIEW.md).
+- Never record an assumption or a proposal as a fact or a decision.
+- Only the owner's agreement moves an item into DECISIONS.md.
+- Keep each fact in one file and link to it; do not duplicate.
+- When code changes, update CURRENT_ARCHITECTURE.md and the Status column of the roadmap.
+
+## How to work
+- Before changing code, inspect the relevant scripts and their callers.
+- Understand existing behavior before proposing a rewrite.
+- Prefer small, focused changes over broad refactors.
+- Follow the project's existing naming, formatting, and coding conventions.
+- Check for existing systems before creating duplicate managers or components.
+- When changing a method or class, check for references elsewhere in the project.
+- Explain which files you intend to change and why.
+
+## Unity-specific rules
+- Preserve existing .meta files and asset GUIDs.
+- Do not rename, move, or delete assets unless explicitly requested.
+- Do not edit Library, Temp, Obj, or other generated Unity folders.
+- Do not modify package files or third-party asset code unless explicitly requested.
+- Respect assembly definition boundaries.
+- Preserve serialized fields and public APIs where possible to avoid breaking Inspector references.
+- Check scene, prefab, and Inspector dependencies before changing serialized data.
+- Player character input goes through `PlayerInputRouter` (Assets/Scripts/Player/Input). Do not read keys, the mouse or gamepads for character actions anywhere else; add new actions to `PlayerInputFrame` and to every source. Human bindings are Input System actions defined in `KeyboardMouseInputSource` (D19). New input code uses the Input System, not the legacy `Input` class.
+- Input System actions do not run outside Play mode, so test human input with the `keys` trace scenario (`TRACE_SCENARIO=keys ml/run_stalker_trace.sh`), not EditMode tests.
+- The Player AI must control the player only through an `IPlayerInputSource`, never by moving the player or calling player scripts directly.
+- Anything the player can use goes through the interaction system: derive from `Interactable` (Assets/Scripts/Interaction); do not read the Interact action directly.
+- After map or NavMesh changes, run `Lostlight > Map > Check Navigation`; new Stalker destinations (hiding-spot search points, ritual spawns) must be added to that check.
+- Keep solutions compatible with URP.
+- Keep all scripts UTF-8.
+- MainGame's NavMesh data is in `Assets/Scenes/MainGame/` (re-baked 2026-11-13, one surface per agent type: Humanoid and `Stalker`). `Assets/_Recovery/` holds old recovered scenes only; leave it to the owner.
+- Log important gameplay events through `RunLog` (Assets/Scripts/Sim/RunLog.cs); add new event types to the catalogue in Documentation/DATA_COLLECTION.md.
+- The Stalker must not write `GameState` directly; `StalkerState` raises a `StalkerSignal` and `GameManager` decides.
+- Stalker code is layered in Assets/Scripts/AI/Stalker (perception, memory, state, brain, actions; see Documentation/CURRENT_ARCHITECTURE.md). Keep each responsibility in its layer, and keep the serialized fields on `StalkerMove`.
+- After any change that should not alter Stalker behaviour, record a trace with `ml/run_stalker_trace.sh` and compare it byte-for-byte with one recorded before the change.
+- Run the EditMode tests in Assets/Tests/Editor after changing Stalker signals, GameManager state handling or the run log.
+
+## Testing and verification
+- After code changes, check for compile errors and obvious missing references.
+- Use Unity Test Framework tests when relevant.
+- Do not claim that a change works in Unity until it has actually been tested.
+- If Unity Editor testing is needed, explain exactly what I should verify.
+
+## Communication
+- Ask before making destructive or large-scale changes.
+- State assumptions when project behavior is unclear.
+- For multi-file changes, explain the role of each changed file.
+- Do not invent project architecture or assume a system exists without inspecting it.

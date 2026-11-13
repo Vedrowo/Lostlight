@@ -14,10 +14,8 @@ public class PlayerMovement : MonoBehaviour
     public float sprintMultiplier;
     bool readyToJump = true;
 
-    [Header("Keybinds")]
-    public KeyCode jumpKey = KeyCode.Space;
-    public KeyCode sprintKey = KeyCode.LeftShift;
-    public KeyCode crouchKey = KeyCode.LeftControl;
+    // Key bindings moved to KeyboardMouseInputSource (roadmap stage 3); this script reads PlayerInputRouter.
+    PlayerInputRouter input;
 
     [Header("Ground check")]
     public float playerHeight;
@@ -111,8 +109,28 @@ public class PlayerMovement : MonoBehaviour
     bool isCrouching;
     public bool IsCrouching => isCrouching;
 
+    public bool IsSprinting => isSprinting;
+
+    // Last logged stance, so stance changes are logged once per change.
+    bool loggedCrouch;
+    bool loggedSprint;
+
     // Exposed noise level for AI hearing (simple approximation)
     public float NoiseLevel => rb != null ? rb.linearVelocity.magnitude * (isCrouching ? crouchNoiseMultiplier : 1f) : 0f;
+
+    void Awake()
+    {
+        input = GetComponent<PlayerInputRouter>();
+        if (input == null)
+            input = gameObject.AddComponent<PlayerInputRouter>();
+
+        // One interaction system for the player (stage 4); added here so scenes need no change.
+        if (GetComponent<PlayerInteractor>() == null)
+            gameObject.AddComponent<PlayerInteractor>();
+    }
+
+    // The input router of this player (human or Player AI). Use its SetSource to change who plays.
+    public PlayerInputRouter InputRouter => input;
 
     void Start()
     {
@@ -157,6 +175,20 @@ public class PlayerMovement : MonoBehaviour
 
         HandleStamina();
         HandleFootsteps();
+        LogStanceChanges();
+    }
+
+    private void LogStanceChanges()
+    {
+        if (isCrouching == loggedCrouch && isSprinting == loggedSprint) return;
+        loggedCrouch = isCrouching;
+        loggedSprint = isSprinting;
+        RunLog.Event("player.stance")
+            .Bool("crouch", isCrouching)
+            .Bool("sprint", isSprinting)
+            .Num("stamina", currentStamina)
+            .Vec("p_pos", transform.position)
+            .Send();
     }
 
     private void FixedUpdate()
@@ -175,14 +207,16 @@ public class PlayerMovement : MonoBehaviour
 
     private void MyInput()
     {
-        horizontalInput = Input.GetAxisRaw("Horizontal");
-        verticalInput = Input.GetAxisRaw("Vertical");
+        PlayerInputFrame frame = input.Current;
 
-        // Hold to crouch — cannot sprint while crouching
-        isCrouching = Input.GetKey(crouchKey);
+        horizontalInput = frame.Move.x;
+        verticalInput = frame.Move.y;
+
+        // Hold to crouch â€” cannot sprint while crouching
+        isCrouching = frame.Crouch;
 
         // Sprinting requires: key held, forward input, not crouching, stamina available
-        bool wantsToSprint = Input.GetKey(sprintKey) && verticalInput > 0f && !isCrouching;
+        bool wantsToSprint = frame.Sprint && verticalInput > 0f && !isCrouching;
         isSprinting = wantsToSprint && !sprintDisabledByStamina && currentStamina > minSprintStamina;
 
         // Determine effective move speed
@@ -201,7 +235,7 @@ public class PlayerMovement : MonoBehaviour
         }
 
         // Jumping disabled while crouching
-        if (Input.GetKey(jumpKey) && readyToJump && grounded && !isCrouching)
+        if (frame.Jump && readyToJump && grounded && !isCrouching)
         {
             readyToJump = false;
             Jump();

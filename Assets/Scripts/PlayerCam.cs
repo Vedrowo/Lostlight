@@ -12,16 +12,21 @@ public class PlayerCam : MonoBehaviour
         GameSettings.EnsureExists();
     }
 
+    PlayerInputRouter input;
+
     void Start()
     {
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+        input = PlayerInputRouter.Find();
     }
 
     void Update()
     {
-        float mouseX = Input.GetAxisRaw("Mouse X") * Time.deltaTime * GameSettings.Instance.mouseSensitivityX;
-        float mouseY = Input.GetAxisRaw("Mouse Y") * Time.deltaTime * GameSettings.Instance.mouseSensitivityY;
+        // Degrees to turn this frame (mouse sensitivity is applied by the human input source).
+        Vector2 look = input != null ? input.Current.Look : Vector2.zero;
+        float mouseX = look.x;
+        float mouseY = look.y;
 
         yRotation += mouseX;
         xRotation -= mouseY;

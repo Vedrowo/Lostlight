@@ -994,7 +994,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cc86ecf3d94d89478f19d4d8b353eb9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameSettings
-  masterVolume: 1
+  masterVolume: 10
   mouseSensitivityX: 200
   mouseSensitivityY: 150
 --- !u!4 &499762152

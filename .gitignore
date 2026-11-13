@@ -97,3 +97,20 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# ML training (Python environment, training output, builds for training, run logs)
+/ml/.venv/
+/ml/results/
+/ml/builds/
+/ml/runs/
+
+# ML-Agents default output folder (used when --results-dir is not given) and Python caches
+/results/
+__pycache__/
+*.pyc
+
+# IDE and tool files generated per machine (Unity regenerates the solutions)
+*.slnx
+UpgradeLog*.htm
+/.vscode/
+/.idea/

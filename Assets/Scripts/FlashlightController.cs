@@ -7,8 +7,14 @@ public class FlashlightController : MonoBehaviour
 
     private bool _isOn = false;
 
+    public bool IsOn => _isOn;
+
+    PlayerInputRouter input;
+
     void Start()
     {
+        input = PlayerInputRouter.Find();
+
         // If you forgot to drag it in, this is a safety backup
         if (flashlight == null)
         {
@@ -23,7 +29,7 @@ public class FlashlightController : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.F))
+        if (input != null && input.Current.FlashlightPressed)
         {
             ToggleFlashlight();
         }
@@ -35,5 +41,7 @@ public class FlashlightController : MonoBehaviour
 
         _isOn = !_isOn;
         flashlight.enabled = _isOn;
+
+        RunLog.Event("player.flashlight").Bool("on", _isOn).Send();
     }
 }

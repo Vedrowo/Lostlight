@@ -2,13 +2,10 @@ using System.Collections;
 using UnityEngine;
 using TMPro;
 
-public class EscapeCar : MonoBehaviour
+// The truck: the escape. Interaction range, view angle and prompt come from Interactable (same
+// serialized fields as before stage 4); PlayerInteractor decides when it is used.
+public class EscapeCar : Interactable
 {
-    public KeyCode interactKey = KeyCode.E;
-    public GameObject promptUI;
-    public float maxInteractDistance = 3f;
-    public float lookAngle = 30f;
-
     [Header("Escape Screen")]
     public CanvasGroup escapeCanvasGroup;
     public TextMeshProUGUI escapedText;
@@ -24,18 +21,20 @@ public class EscapeCar : MonoBehaviour
     [Tooltip("Drag the stalker GameObject here.")]
     public StalkerMove stalker;
 
-    Transform playerCam;
     Transform playerBody;
-    bool playerInRange = false;
     bool escaped = false;
+
+    public override string InteractionKind => "truck";
+
+    // Usable once the Stalker has been activated (unchanged rule; the ritual unlock comes in step 4f).
+    public override bool CanInteract => !escaped && stalker != null && stalker.activated;
+
+    public override void Interact(PlayerInteractor interactor) => TriggerEscape();
 
     void Start()
     {
         if (promptUI != null)
             promptUI.SetActive(false);
-
-        var playerCamComp = FindObjectOfType<PlayerCam>();
-        playerCam = playerCamComp != null ? playerCamComp.transform : Camera.main?.transform;
 
         var pm = FindObjectOfType<PlayerMovement>();
         if (pm != null) playerBody = pm.transform;
@@ -62,39 +61,12 @@ public class EscapeCar : MonoBehaviour
         }
     }
 
-    void Update()
-    {
-        if (escaped) return;
-
-        // only show prompt once stalker is activated
-        if (stalker == null || !stalker.activated)
-        {
-            if (promptUI != null) promptUI.SetActive(false);
-            return;
-        }
-
-        playerInRange = false;
-
-        if (playerCam != null && playerBody != null)
-        {
-            float distance = Vector3.Distance(playerBody.position, transform.position);
-            Vector3 dirToCar = (transform.position - playerCam.position).normalized;
-            float angle = Vector3.Angle(playerCam.forward, dirToCar);
-
-            if (distance <= maxInteractDistance && angle <= lookAngle)
-                playerInRange = true;
-        }
-
-        if (promptUI != null)
-            promptUI.SetActive(playerInRange);
-
-        if (playerInRange && Input.GetKeyDown(interactKey))
-            TriggerEscape();
-    }
-
     void TriggerEscape()
     {
         escaped = true;
+
+        RunLog.Event("player.escaped").Vec("p_pos", playerBody != null ? playerBody.position : transform.position).Send();
+        RunLog.SetOutcome("escaped");
 
         if (promptUI != null) promptUI.SetActive(false);
 

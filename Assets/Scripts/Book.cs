@@ -2,15 +2,10 @@ using UnityEngine;
 using TMPro;
 using System.Collections;
 
-public class Book : MonoBehaviour
+// The journal. Interaction range, view angle and prompt come from Interactable (same serialized fields
+// as before stage 4); PlayerInteractor decides when it is used.
+public class Book : Interactable
 {
-    [Header("Interaction Settings")]
-    public KeyCode interactKey = KeyCode.E;
-    public KeyCode exitKey = KeyCode.Escape;
-    public GameObject promptUI;
-    public float maxInteractDistance = 3f;
-    public float lookAngle = 30f;
-
     [Header("Book Content")]
     public CanvasGroup bookCanvas;
     public TextMeshProUGUI bookText;
@@ -23,13 +18,11 @@ public class Book : MonoBehaviour
 
     Transform playerCam;
     Transform playerBody;
-    bool playerInRange = false;
+
+    public override string InteractionKind => "journal";
 
     void Start()
     {
-        if (promptUI != null)
-            promptUI.SetActive(true);
-
         var playerCamComp = FindObjectOfType<PlayerCam>();
         playerCam = playerCamComp != null ? playerCamComp.transform : Camera.main?.transform;
 
@@ -37,28 +30,8 @@ public class Book : MonoBehaviour
         if (pm != null) playerBody = pm.transform;
     }
 
-    void Update()
-    {    
-        playerInRange = false;
-
-        if (playerCam != null && playerBody != null)
-        {
-            float distance = Vector3.Distance(playerBody.position, transform.position);
-            Vector3 dirToCar = (transform.position - playerCam.position).normalized;
-            float angle = Vector3.Angle(playerCam.forward, dirToCar);
-
-            if (distance <= maxInteractDistance && angle <= lookAngle)
-                playerInRange = true;
-        }
-
-        if (promptUI != null)
-            promptUI.SetActive(playerInRange);
-
-        if (playerInRange && Input.GetKeyDown(interactKey))
-            TriggerRead();
-    }
-
-    void TriggerRead()
+    // Opens the journal, or closes it if it is open.
+    public override void Interact(PlayerInteractor interactor)
     {
 
         if (bookCanvas != null)
@@ -67,6 +40,7 @@ public class Book : MonoBehaviour
                 playerCam.GetComponent<PlayerCam>().enabled = true;
                 playerBody.GetComponent<PlayerMovement>().enabled = true;
                 bookCanvas.gameObject.SetActive(false);
+                RunLog.Event("interact.journal").Bool("open", false).Bool("first_close", !hasBeenRead).Send();
                 if (!hasBeenRead && screamSource != null)
                 {
                     StartCoroutine(ScreamSequence());
@@ -78,6 +52,7 @@ public class Book : MonoBehaviour
                 playerCam.GetComponent<PlayerCam>().enabled = false;
                 playerBody.GetComponent<PlayerMovement>().enabled = false;
                 bookCanvas.gameObject.SetActive(true);
+                RunLog.Event("interact.journal").Bool("open", true).Send();
             }
         
     }

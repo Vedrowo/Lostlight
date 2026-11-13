@@ -10,6 +10,7 @@ public class PlayerHealth : MonoBehaviour
     [Header("Health Settings")]
     public int maxHealth = 3;
     private int currentHealth;
+    public int CurrentHealth => currentHealth;
 
     [Header("Hit Flash Effect")]
     public float hitVignetteIntensity = 0.5f;
@@ -41,7 +42,16 @@ public class PlayerHealth : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.K)) TakeDamage(1);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // Debug shortcut: K deals 1 damage. Compiled only into the Editor and development builds, so it
+        // cannot be triggered (or pollute logged data) in normal builds.
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+        if (keyboard != null && keyboard.kKey.wasPressedThisFrame)
+        {
+            RunLog.Event("debug.damage_key").Send();
+            TakeDamage(1);
+        }
+#endif
 
         if (isDead && vignette != null)
             vignette.intensity.value = Mathf.MoveTowards(
@@ -54,6 +64,7 @@ public class PlayerHealth : MonoBehaviour
 
         currentHealth -= amount;
         Debug.Log($"[PlayerHealth] Hit! Health: {currentHealth}/{maxHealth}");
+        RunLog.Event("player.damaged").Int("amount", amount).Int("health", Mathf.Max(currentHealth, 0)).Send();
 
         if (currentHealth <= 0)
         {
@@ -103,6 +114,9 @@ public class PlayerHealth : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+
+        RunLog.Event("player.died").Vec("p_pos", transform.position).Send();
+        RunLog.SetOutcome("died");
 
         // Disable movement
         if (TryGetComponent<PlayerMovement>(out var move)) move.enabled = false;
