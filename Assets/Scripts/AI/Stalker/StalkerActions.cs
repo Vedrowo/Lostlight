@@ -383,7 +383,11 @@ public class StalkerActions
         owner.activationPromptUI.SetActive(false);
     }
 
-    public void Scream() => owner.scream.Play();
+    public void Scream()
+    {
+        owner.scream.Play();
+        NoiseSystem.Emit(owner.transform.position, owner.screamNoise, NoiseSource.Stalker, "stalker_scream");
+    }
 
     public void OnStunned()
     {
@@ -475,6 +479,10 @@ public class StalkerActions
 
         if (stepTimer >= currentStepInterval)
         {
+            NoiseSystem.Emit(owner.transform.position,
+                state.IsChasing ? owner.chaseFootstepNoise : owner.footstepNoise,
+                NoiseSource.Stalker, state.IsChasing ? "stalker_footstep_run" : "stalker_footstep");
+
             if (owner.footstepSounds.Length > 0 && owner.audioSource != null)
             {
                 AudioClip clip = owner.footstepSounds[Random.Range(0, owner.footstepSounds.Length)];

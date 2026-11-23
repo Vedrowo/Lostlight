@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records a deterministic Stalker trace from a MainGame build (roadmap stage 2 equivalence check).
 # Usage: ml/run_stalker_trace.sh <output-trace-file> [--no-build]
-# Environment: TRACE_SCENARIO = default | lose | input | keys | contact (see StalkerTraceHarness.cs).
+# Environment: TRACE_SCENARIO = default | lose | input | keys | contact | battery | noise | fly (see StalkerTraceHarness.cs).
 # Environment: TRACE_PROJECT = project folder to build from (default: this repository).
 #   Batch mode cannot open a project the Unity Editor already has open; in that case point
 #   TRACE_PROJECT at a copy kept in sync with: robocopy Assets/Packages/ProjectSettings /MIR.

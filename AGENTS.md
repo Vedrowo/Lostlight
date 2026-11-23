@@ -32,7 +32,7 @@ Read when relevant to the task:
 - The Stalker's decision step must stay swappable: scripted and learned brains share identical senses, memory and actions.
 - Neither the Stalker nor the player bot may read the other's true state for decisions. Both perceive through the shared sensing rules. Rewards and logs may use true state.
 - The player bot must drive the same player controller a human uses.
-- The real game (Assets/Scenes/MainGame.unity) must remain playable after every change. Training-only behaviour belongs behind a training mode or in the training scene.
+- The real game (Assets/Scenes/MainGame 1.unity, the main scene since 2026-11-17; MainGame.unity is the old map) must remain playable after every change. Training-only behaviour belongs behind a training mode or in the training scene.
 - Game mechanics must not be compromised to make the AI easier to build.
 
 ## Current priorities
@@ -68,10 +68,13 @@ Read when relevant to the task:
 - Input System actions do not run outside Play mode, so test human input with the `keys` trace scenario (`TRACE_SCENARIO=keys ml/run_stalker_trace.sh`), not EditMode tests.
 - The Player AI must control the player only through an `IPlayerInputSource`, never by moving the player or calling player scripts directly.
 - Anything the player can use goes through the interaction system: derive from `Interactable` (Assets/Scripts/Interaction); do not read the Interact action directly.
+- Anything that should be audible to the AIs is emitted with `NoiseSystem.Emit` (Assets/Scripts/Noise); anything that hears uses `NoiseHearing`. Never let an AI hear by reading distances or another character's state (D22).
+- Map areas are labelled with `Zone` components (Assets/Scripts/Zones); look them up with `ZoneRegistry`. Zones never reveal where the other character is. After zone edits run `Lostlight > Map > Check Zones`.
 - After map or NavMesh changes, run `Lostlight > Map > Check Navigation`; new Stalker destinations (hiding-spot search points, ritual spawns) must be added to that check.
 - Keep solutions compatible with URP.
 - Keep all scripts UTF-8.
-- MainGame's NavMesh data is in `Assets/Scenes/MainGame/` (re-baked 2026-11-13, one surface per agent type: Humanoid and `Stalker`). `Assets/_Recovery/` holds old recovered scenes only; leave it to the owner.
+- The main scene is `Assets/Scenes/MainGame 1.unity` (owner's remade map, 2026-11-17); the menu loads it and it replaces `MainGame.unity` in the build list. Its NavMesh is baked by the owner (expected in `Assets/Scenes/MainGame 1/`, one surface per agent type: Humanoid and `Stalker`). The old `MainGame.unity` keeps its NavMesh in `Assets/Scenes/MainGame/`. `Assets/_Recovery/` holds old recovered scenes only; leave it to the owner.
+- Walkable surfaces must be on layer WhatIsGround: the player's ground check (and so walking, jumping and slopes) only counts that layer.
 - Log important gameplay events through `RunLog` (Assets/Scripts/Sim/RunLog.cs); add new event types to the catalogue in Documentation/DATA_COLLECTION.md.
 - The Stalker must not write `GameState` directly; `StalkerState` raises a `StalkerSignal` and `GameManager` decides.
 - Stalker code is layered in Assets/Scripts/AI/Stalker (perception, memory, state, brain, actions; see Documentation/CURRENT_ARCHITECTURE.md). Keep each responsibility in its layer, and keep the serialized fields on `StalkerMove`.

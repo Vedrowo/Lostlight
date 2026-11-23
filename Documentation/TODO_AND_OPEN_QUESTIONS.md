@@ -4,7 +4,8 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 ## Waiting on the owner
 
-1. **Approval to start step 4b** (flashlight battery, D23). Step 4a is done (2026-11-13).
+1. **Map remake in progress** (owner, 2026-11-17); debug flight added for testing it. Zones come after the new map. Note: in the remade map the player's spawn at the origin currently ends up below the ground surface (seen in a headless run); expected to be resolved by the remake.
+   - Then **place zones** (step 4d; instructions in [STAGE4_PLAN.md](STAGE4_PLAN.md), "Unity setup for step 4d"), run `Lostlight > Map > Check Zones` until OK, save. Then approve 4e (hiding spots). Steps 4b and 4c were accepted on 2026-11-15 (noise radii raised, D29).
    - **Stalker body risk (watch in play):** while the player's controller is disabled (journal open, cutscenes, death), a charging Stalker can shove the player through sloped terrain. Seen once in a trace before the re-bake, not since. Possible fixes: stop the Stalker short of the player, or keep the controller active while the journal is open. Owner to decide if it shows up in play.
    - Pre-existing: during the capture cutscene's drag the player's body sinks below the terrain before the teleport (seen in traces with and without the body). Hidden by the black screen; not investigated.
    - What the ritual items are in the story (D25; placeholders until decided).
@@ -44,6 +45,8 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 - Run log limits: random seed not controlled, git commit not recorded (see [DATA_COLLECTION.md](DATA_COLLECTION.md)).
 - `GameManager.stalkerPreviousState` assumes one Stalker, as the old code did.
 - Remaining legacy input (pause, map, map screenshot, intro click) and the unused project-wide actions template `InputSystem_Actions.inputactions`. Moving fully to the Input System also means replacing the UI input modules; not needed for the research.
+- Noise detail (4c): a footstep made while coming out of a crouch and still coasting counts as a walk step (15 m). This follows the stance rule; change it only if it feels unfair in play.
+- Stalker noise radii (footsteps 20 m, 35 m when chasing; scream 100 m) are PROPOSED; they matter once the Player AI listens (stage 6).
 - Look speed is mouse delta times frame time (kept from the original), so it depends on frame rate. Changing it is a gameplay decision.
 - Stage 4 should introduce one interaction system on the player (hiding spots and ritual items need it). Today `Book` and `EscapeCar` each check range and view themselves, and both can trigger on the same press.
 - The `input` trace shows the player stopping after 1.7 m when walking forward from the spawn; it is most likely an object in front of the spawn. Not investigated.

@@ -185,7 +185,10 @@ Concrete rules, so nothing has to be rebuilt for the AI later.
 | Step | Status |
 |---|---|
 | 4a | **Done 2026-11-13.** Interaction system; navigation check (bug with negative agent IDs fixed); Stalker body (D28); owner created the `Stalker` agent type and second surface, re-baked, saved; check reports OK; trace baselines re-recorded (`ml/runs/trace/baseline_4a/`). |
-| 4b to 4g | Not started |
+| 4b | **Done 2026-11-15** (play-tested): flashlight battery (D23), HUD bar, logging; 22 EditMode tests pass; Stalker traces unchanged; `battery` trace verifies drain, empty, refusal and recharge. |
+| 4c | **Done 2026-11-15** (play-tested; radii raised about 20 %, D29): noise events and noise-based Stalker hearing (D22); player footsteps and landing, Stalker footsteps and scream emit noise; 28 EditMode tests pass; new `noise` trace scenario; Stalker trace baselines re-recorded (`ml/runs/trace/s4c/`). |
+| 4d | **Code done 2026-11-15**: `Zone`, `ZoneRegistry`, Create Zone and Check Zones tools, zone logging; 35 EditMode tests pass; traces unchanged. **Waiting for the owner to place zones** (see "Unity setup for step 4d"). |
+| 4e to 4g | Not started |
 
 ## Unity setup for step 4a (owner)
 
@@ -207,3 +210,25 @@ Do these in the Editor; each is a few clicks. Save the scene afterwards.
 7. Once the check passes, `Assets/_Recovery/` is no longer needed for navigation. Delete it only if you don't need the recovered scenes in it.
 
 Expected effect: with a larger agent the Stalker keeps a little more distance from obstacles and can't pass gaps narrower than about 1.6 m. That's intended; it is what lets player-only gaps exist.
+
+## Unity setup for step 4d (owner)
+
+Zones are part of your map design; these are the technical rules (map requirement E).
+
+1. **Decide the core first** (D26: about 200 × 200 m). Zones only need to cover the core and the routes into it. Areas outside all zones are logged as `none`.
+2. **Create each zone** with **Lostlight > Map > Create Zone**. A 60 × 60 m box appears under a `Zones` object at the centre of your Scene view.
+   - Move it, and rotate it around Y if useful.
+   - Size it with **Scale X and Z**, which are metres. Scale Y only sets how tall the gizmo is drawn; height is ignored.
+   - Tunnels are always under non-walkable terrain (D30), so a tunnel can be its own zone: the flat box may cover the hill above it.
+3. **Fill in the Zone component:**
+   - `zoneId`: short, unique, lower case, no spaces, for example `camp`, `north_woods`, `ritual_circle`. It appears in every log, so don't rename it later without a reason.
+   - `displayName`.
+   - `tags`: what kind of place it is; several are allowed.
+4. **Size them sensibly:**
+   - 10 to 14 zones;
+   - each roughly 40 to 80 m across, so the Stalker can search one in a few seconds;
+   - borders along natural edges (tree lines, ridges, paths);
+   - no overlaps; edges touching is fine.
+5. **Each zone needs at least one patrol point.** Move existing `Points` children into zones, or duplicate one.
+6. **Run Lostlight > Map > Check Zones until it reports OK.** That means no overlaps, at least 95 % of walkable ground covered, and every zone has a patrol point.
+7. Save the scene.

@@ -48,10 +48,13 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 |---|---|---|
 | `run.start` | `RunLog` | `schema`, `scene`, `app_version`, `unity`, `platform`, `editor`, `started_at`, `time_scale`, `fixed_dt`, `sample_interval`, `seed` (always null for now), `player_type` (`Kind` of the active input source: `human`, `bot:...`, or `none`) |
 | `run.end` | `RunLog` | `reason`, `outcome`, `duration`, `duration_real`, `lines` |
-| `sample` | `RunLogSampler` | `p_pos`, `p_speed`, `p_crouch`, `p_sprint`, `p_stamina`, `p_noise`, `p_yaw`, `p_health`, `p_light`, `s_pos`, `s_yaw`, `s_mode`, `dist`, `time_of_day` |
+| `sample` | `RunLogSampler` | `p_pos`, `p_speed`, `p_crouch`, `p_sprint`, `p_stamina`, `p_noise` (speed-based value from before stage 4c; not what the Stalker hears), `p_yaw`, `p_health`, `p_light`, `p_battery` (since stage 4b), `s_pos`, `s_yaw`, `s_mode`, `dist`, `time_of_day`, `p_zone`, `s_zone` (zone ids, only when zones exist, since 4d) |
 | `game.state` | `GameManager.SetState` | `from`, `to` (logged on every call, also when unchanged) |
 | `stalker.activated` | `StalkerState.Activate` | `s_pos`, `dist` |
-| `stalker.senses` | `StalkerPerception.LogSensesIfChanged` | `see`, `hear`, `dist`, `hearing_radius`, `p_noise`; written when the see or hear result changes |
+| `stalker.senses` | `StalkerPerception.LogSensesIfChanged` | `see`, `dist`; written when sight is gained or lost (since stage 4c hearing has its own event) |
+| `stalker.heard` | `StalkerPerception.LogSensesIfChanged` | `kind`, `radius`, `cover`, `dist`, `noise_pos`; each player noise the Stalker heard (stage 4c) |
+| `zone.change` | `RunLogSampler` | `who` (`player`, `stalker`), `from`, `to` (zone ids, `none` outside all), `pos`; only when zones exist (stage 4d) |
+| `noise` | `NoiseSystem.Emit` | `source` (`player`, `stalker`), `kind`, `radius`, `pos`; every noise event, heard or not (stage 4c) |
 | `stalker.detected` | `StalkerState.EnterChase` | `sense` (`sight`, `hearing`, `both`), `dist`, `s_pos`, `p_pos`; start of a chase |
 | `stalker.lost_player` | `StalkerState.LosePlayer` | `last_seen`, `dist`; start of a search |
 | `stalker.reacquired` | `StalkerState.EnterChase` | `sense`, `dist`, `searched_for`; found again during a search (no signal; GameState is still Chased) |
@@ -61,10 +64,15 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.hit` | `StalkerActions.TryKillTarget` | `s_pos`; later hits, 1 damage |
 | `stalker.stunned` / `stalker.stun_recovered` | `StalkerState` | `was`, `s_pos` / none |
 | `stalker.returned_to_patrol` | `StalkerState.ReturnToPatrol` | `s_pos` |
+| `player.slide` | `PlayerMovement` | `on`, `speed`; `p_pos` at the start, `reason` (`released`, `slow`, `jump`, `airborne`) at the end |
 | `player.stance` | `PlayerMovement` | `crouch`, `sprint`, `stamina`, `p_pos`; on change |
-| `player.flashlight` | `FlashlightController` | `on` |
+| `player.flashlight` | `FlashlightController` | `on`, `battery` (percent) |
+| `player.flashlight_refused` | `FlashlightController` | `battery`; switch-on pressed below 20 % |
+| `player.battery_empty` | `FlashlightController` | none; charge ran out, light forced off |
+| `player.battery_usable` | `FlashlightController` | `battery`; charge climbed back to the switch-on minimum |
 | `player.input_source` | `PlayerInputRouter.SetSource` | `kind`; control handed to a different input source |
 | `player.damaged` | `PlayerHealth.TakeDamage` | `amount`, `health` (also fires for the K debug key, which exists only in the Editor and development builds) |
+| `debug.fly` | `PlayerMovement` | `on`, `p_pos`; debug flight switched (Editor and development builds only). Filter these runs out of analysis. |
 | `debug.damage_key` | `PlayerHealth` | none; the K debug key was pressed (Editor and development builds only). Filter these runs out of analysis. |
 | `player.died` | `PlayerHealth.Die` | `p_pos` |
 | `player.escaped` | `EscapeCar.TriggerEscape` | `p_pos` |

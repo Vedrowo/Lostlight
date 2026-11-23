@@ -21,20 +21,21 @@ public class ScriptedStalkerBrain : IStalkerBrain
         this.actions = actions;
     }
 
-    // Whether the player was seen or heard this frame.
-    bool perceivedThisFrame;
+    // Whether the player was seen this frame (sight gives the exact position and movement).
+    bool sawThisFrame;
 
     public void Think(Transform player)
     {
-        perceivedThisFrame = false;
+        sawThisFrame = false;
         if (owner.constantlySearchForTarget)
             UpdateTarget();
 
         if (state.IsChasing && memory.CurrentTarget != null)
         {
-            // While the player is sensed, run at them (leading their movement). When they are not,
-            // run to where they were last sensed; after chasePersistence seconds the chase is lost.
-            if (perceivedThisFrame)
+            // While the player is seen, run at them (leading their movement). Otherwise run to the last
+            // known position: where they were last seen, or where the last heard noise came from.
+            // After chasePersistence seconds without seeing or hearing them, the chase is lost.
+            if (sawThisFrame)
                 actions.ChaseStep(memory.CurrentTarget);
             else
                 actions.RunTo(memory.LastSeenPosition);
@@ -63,11 +64,16 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
         var percept = perception.SensePlayer(target);
         bool perceived = percept.CanSee || percept.CanHear;
-        if (perceived)
+        if (percept.CanSee)
         {
-            // Seen or heard: the Stalker knows where the player is right now.
+            // Seen: the Stalker knows exactly where the player is.
             memory.RecordSighting(target.position, Time.time);
-            perceivedThisFrame = true;
+            sawThisFrame = true;
+        }
+        else if (percept.CanHear)
+        {
+            // Heard: it knows where the noise came from (D22).
+            memory.RecordSighting(percept.HeardPosition, Time.time);
         }
 
         perception.LogSensesIfChanged(percept);

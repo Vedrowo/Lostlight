@@ -13,7 +13,8 @@ Status: a rule-based bot driving the real player controller through the input so
 | Part | Description |
 |---|---|
 | **Control** | **Interface implemented in stage 3** (see "Player input" in [CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md)). The bot drives a `ScriptedInputSource` installed with `PlayerInputRouter.SetSource`. It produces the same actions as keyboard and mouse (move relative to facing, look in degrees, sprint, crouch, jump, flashlight, interact) and drives the real `PlayerMovement`, so speeds, stamina and noise are identical to a human's. Verified headless by the `input` trace scenario. |
-| **Senses** | A view cone from the camera with line of sight, and hearing through the shared noise events. |
+| **Own state** | What the HUD shows a human: stamina, health, flashlight on/off and battery percent (`FlashlightController.BatteryPercent`, `CanTurnOn`). |
+| **Senses** | A view cone from the camera with line of sight, and hearing through the shared noise events: a `NoiseHearing` listening for `NoiseSource.Stalker` (Stalker footsteps 20 m / 35 m when chasing, scream 100 m; implemented in stage 4c, radii PROPOSED). |
 | **Knowledge** | Knows the static map layout, as a returning player would. Learns item, hiding-spot contents and Stalker positions only by seeing or hearing them. |
 | **Memory** | Last known Stalker position, items found, zones explored. |
 | **Decisions** | Rule-based with scored options: explore, go to objective, sneak, flee, hide, use flashlight, wait. Not machine-learned. |

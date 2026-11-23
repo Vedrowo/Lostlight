@@ -103,7 +103,7 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 - **Verify**: play-test each mechanic. Stand still near the Stalker out of sight and confirm no detection. Confirm the stun can no longer be repeated without limit.
 - **Risk**: this is the largest design stage and the one most likely to overrun. The hearing change alters the feel of the existing game and needs tuning.
 - **Detailed plan**: [STAGE4_PLAN.md](STAGE4_PLAN.md). It adds an interaction system, navigation housekeeping, a Stalker agent size and a patrol rework, splits the work into steps 4a to 4g, and lists the map work for the owner.
-- **Status**: **In progress.** Plan agreed (D21 to D27). Step 4a done 2026-11-13; next is 4b (flashlight battery) on the owner's approval (see STAGE4_PLAN.md, "Step status").
+- **Status**: **In progress.** Plan agreed (D21 to D27). Step 4a done 2026-11-13; steps 4b (battery) and 4c (noise and hearing) done 2026-11-15; step 4d (zones) code done, waiting for the owner to place zones (see STAGE4_PLAN.md, "Step status").
 
 ## Stage 5: Training scene and episode manager
 

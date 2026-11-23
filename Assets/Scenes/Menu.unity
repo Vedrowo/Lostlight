@@ -156,7 +156,7 @@ MonoBehaviour:
 
 '
   - "And somewhere in the dark\u2026 something is watching."
-  gameSceneName: MainGame
+  gameSceneName: MainGame 1
   fadeDuration: 1.5
 --- !u!4 &28264386
 Transform:

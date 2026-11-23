@@ -37,13 +37,18 @@ public static class SimToolsMenu
     public static void BuildSmokeTestPlayer() => BuildPlayer(SmokeScenePath, "ml/builds/SmokeTest/SmokeTest.exe");
 
     [MenuItem("Lostlight/ML/Build MainGame Player (for speed probe)")]
-    public static void BuildMainGameProbePlayer() => BuildPlayer("Assets/Scenes/MainGame.unity", "ml/builds/MainGameProbe/MainGameProbe.exe");
+    public static void BuildMainGameProbePlayer() => BuildPlayer("Assets/Scenes/MainGame 1.unity", "ml/builds/MainGameProbe/MainGameProbe.exe");
 
-    static void BuildPlayer(string scenePath, string outputPath)
+    // Development build of MainGame: includes the Editor/development-only debug features (K damage key,
+    // debug flight), for testing those with the trace harness. Command line: SimToolsMenu.BuildMainGameDevPlayer
+    [MenuItem("Lostlight/ML/Build MainGame Development Player")]
+    public static void BuildMainGameDevPlayer() => BuildPlayer("Assets/Scenes/MainGame 1.unity", "ml/builds/MainGameDev/MainGameDev.exe", BuildOptions.Development);
+
+    static void BuildPlayer(string scenePath, string outputPath, BuildOptions options = BuildOptions.None)
     {
         // The scene list is passed explicitly, so the project's Build Settings are not changed.
         var report = BuildPipeline.BuildPlayer(
-            new[] { scenePath }, outputPath, BuildTarget.StandaloneWindows64, BuildOptions.None);
+            new[] { scenePath }, outputPath, BuildTarget.StandaloneWindows64, options);
         Debug.Log($"[SimToolsMenu] Build {outputPath}: {report.summary.result}, {report.summary.totalErrors} errors");
         if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorApplication.Exit(1);

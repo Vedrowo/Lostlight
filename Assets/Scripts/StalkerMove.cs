@@ -55,8 +55,15 @@ public class StalkerMove : MonoBehaviour
     public LayerMask obstacleMask;
 
     [Header("Hearing")]
-    public float hearingRadius = 20f;
-    public float loudHearingMultiplier = 2f;
+    // Since stage 4c the Stalker hears noise events only (D22): each noise carries its own audible radius.
+    // (Replaced hearingRadius and loudHearingMultiplier, the old distance-only hearing.)
+    [Tooltip("Multiplier on every noise's audible radius for this listener. 1 = radii as emitted.")]
+    public float hearingSensitivity = 1f;
+
+    [Header("Noise made by the Stalker (heard by the player and the Player AI)")]
+    public float footstepNoise = 20f;
+    public float chaseFootstepNoise = 35f;
+    public float screamNoise = 100f;
 
     [Header("Memory")]
     public float chasePersistence = 2.5f;
@@ -173,10 +180,24 @@ public class StalkerMove : MonoBehaviour
         brain = new ScriptedStalkerBrain(this, perception, memory, state, actions);
     }
 
+    // The latest sensing result (sight and hearing), for logging and the trace harness.
+    public StalkerPerception.PlayerPercept LastPercept => perception != null ? perception.LastPercept : default;
+
     void Awake()
     {
         EnsureLayers();
         perception.FindPlayerByTag();
+    }
+
+    void OnEnable()
+    {
+        EnsureLayers();
+        perception.StartListening();
+    }
+
+    void OnDisable()
+    {
+        perception?.StopListening();
     }
 
     void Start()

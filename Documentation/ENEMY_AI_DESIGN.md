@@ -8,7 +8,7 @@ Status: the layer structure, swappable brain and decision granularity are **DECI
 
 | Layer | Implemented as (stage 2) | Planned change |
 |---|---|---|
-| **Perception** | `StalkerPerception`: sight cone, distance-only hearing, player gaze, flashlight beam | Hearing driven by noise events so silence is not heard (stage 4) |
+| **Perception** | `StalkerPerception`: sight cone, hearing of noise events (`NoiseHearing`, since stage 4c), player gaze, flashlight beam | Done in 4c: silence is not heard (D22) |
 | **Memory** | `StalkerMemory`: last seen position and time, current target, activation timers | Velocity, time since heard, per-zone check times, player habits, game hint (stages 4 and 7) |
 | **State management** | `StalkerState`: modes, transitions, signals, activation and stun rules | Flashlight battery cost (stage 4); training-mode resets (stage 5) |
 | **Brain** | `IStalkerBrain.Think(player)`, called every frame while active; `ScriptedStalkerBrain` is the original logic | Decision every ~1 s choosing action type plus target zone (D12); RL brain (stage 7). The interface will change then. |

@@ -6,12 +6,17 @@ public class StalkerPerception
 {
     public struct PlayerPercept
     {
-        public float Distance;
+        public float Distance;          // true distance, for logging only
         public bool CanSee;
-        public bool CanHear;
-        public float EffectiveHearing;
-        public float Noise;
+        public bool CanHear;            // an audible player noise arrived since the last sense (D22)
+        public Vector3 HeardPosition;   // where that noise was made
+        public float HeardRadius;
+        public string HeardKind;
+        public bool HeardThroughCover;
     }
+
+    // Noises older than this when the brain reads them are ignored (for example while dormant).
+    const float MaxNoiseAge = 0.5f;
 
     public struct PlayerGaze
     {
@@ -20,14 +25,25 @@ public class StalkerPerception
     }
 
     readonly StalkerMove owner;
+    readonly NoiseHearing hearing;
     Transform playerCached;
     bool loggedCanSee;
-    bool loggedCanHear;
 
     public StalkerPerception(StalkerMove owner)
     {
         this.owner = owner;
+        hearing = new NoiseHearing(
+            () => owner.transform.position + Vector3.up * owner.eyeHeight,
+            () => owner.obstacleMask,
+            () => owner.hearingSensitivity,
+            NoiseSource.Player);
     }
+
+    public void StartListening() => hearing.StartListening();
+    public void StopListening() => hearing.StopListening();
+
+    // The most recent sensing result, for logging, debugging and the trace harness.
+    public PlayerPercept LastPercept { get; private set; }
 
     public Transform Player => playerCached;
 
@@ -50,7 +66,7 @@ public class StalkerPerception
 
     public float DistanceTo(Transform target) => Vector3.Distance(owner.transform.position, target.position);
 
-    // Sight (cone + line of sight) and hearing (distance against a noise-scaled radius).
+    // Sight (cone + line of sight) and hearing (noise events, D22).
     public PlayerPercept SensePlayer(Transform target)
     {
         var p = new PlayerPercept();
@@ -70,41 +86,41 @@ public class StalkerPerception
             }
         }
 
-        float moveNoise = 0f;
-        var pm = target.GetComponent<PlayerMovement>();
-        if (pm != null)
-            moveNoise = pm.NoiseLevel;
-        else
+        if (hearing.TryConsume(Time.time, MaxNoiseAge, out NoiseHearing.Heard heard))
         {
-            var rb = target.GetComponent<Rigidbody>();
-            if (rb != null)
-                moveNoise = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z).magnitude;
+            p.CanHear = true;
+            p.HeardPosition = heard.Noise.Position;
+            p.HeardRadius = heard.Noise.Radius;
+            p.HeardKind = heard.Noise.Kind;
+            p.HeardThroughCover = heard.Occluded;
         }
 
-        float effectiveHearing = owner.hearingRadius;
-        if (moveNoise > 3f) effectiveHearing *= owner.loudHearingMultiplier;
-        if (pm != null && pm.IsCrouching) effectiveHearing *= 0.45f;
-
-        p.Noise = moveNoise;
-        p.EffectiveHearing = effectiveHearing;
-        // Existing behaviour: hearing is a distance check; a silent player inside the radius is still heard.
-        p.CanHear = p.Distance <= effectiveHearing;
+        LastPercept = p;
         return p;
     }
 
-    // Writes "stalker.senses" whenever the see/hear result changes.
+    // Writes "stalker.senses" when sight is gained or lost, and "stalker.heard" for every noise heard.
     public void LogSensesIfChanged(PlayerPercept p)
     {
-        if (p.CanSee == loggedCanSee && p.CanHear == loggedCanHear) return;
-        loggedCanSee = p.CanSee;
-        loggedCanHear = p.CanHear;
-        RunLog.Event("stalker.senses")
-            .Bool("see", p.CanSee)
-            .Bool("hear", p.CanHear)
-            .Num("dist", p.Distance)
-            .Num("hearing_radius", p.EffectiveHearing)
-            .Num("p_noise", p.Noise)
-            .Send();
+        if (p.CanSee != loggedCanSee)
+        {
+            loggedCanSee = p.CanSee;
+            RunLog.Event("stalker.senses")
+                .Bool("see", p.CanSee)
+                .Num("dist", p.Distance)
+                .Send();
+        }
+
+        if (p.CanHear)
+        {
+            RunLog.Event("stalker.heard")
+                .Str("kind", p.HeardKind)
+                .Num("radius", p.HeardRadius)
+                .Bool("cover", p.HeardThroughCover)
+                .Num("dist", Vector3.Distance(owner.transform.position, p.HeardPosition))
+                .Vec("noise_pos", p.HeardPosition)
+                .Send();
+        }
     }
 
     // Is the player looking at the Stalker with a clear line of sight? Used for dormant activation.

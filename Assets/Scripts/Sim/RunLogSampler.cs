@@ -10,6 +10,8 @@ public class RunLogSampler : MonoBehaviour
     StalkerMove stalker;
     SunlightControl sunlight;
     float nextSampleTime;
+    string playerZone = "none";
+    string stalkerZone = "none";
 
     void Start()
     {
@@ -23,7 +25,13 @@ public class RunLogSampler : MonoBehaviour
 
     void Update()
     {
-        if (!RunLog.IsRunActive || Time.time < nextSampleTime) return;
+        if (!RunLog.IsRunActive) return;
+
+        // Zone changes are checked every frame and logged as their own events, before the sample line
+        // is built (log lines share one buffer and must not interleave).
+        TrackZones();
+
+        if (Time.time < nextSampleTime) return;
         nextSampleTime = Time.time + RunLog.SampleInterval;
 
         var e = RunLog.Event("sample");
@@ -41,7 +49,7 @@ public class RunLogSampler : MonoBehaviour
                 e = e.Num("p_yaw", player.orientation.eulerAngles.y);
         }
         if (playerHealth != null) e = e.Int("p_health", playerHealth.CurrentHealth);
-        if (flashlight != null) e = e.Bool("p_light", flashlight.IsOn);
+        if (flashlight != null) e = e.Bool("p_light", flashlight.IsOn).Num("p_battery", flashlight.BatteryPercent);
 
         if (stalker != null)
         {
@@ -52,7 +60,24 @@ public class RunLogSampler : MonoBehaviour
                 e = e.Num("dist", Vector3.Distance(stalker.transform.position, player.transform.position));
         }
         if (sunlight != null) e = e.Num("time_of_day", sunlight.timeOfDay);
+        if (ZoneRegistry.All.Count > 0) e = e.Str("p_zone", playerZone).Str("s_zone", stalkerZone);
 
         e.Send();
+    }
+
+    // Logs "zone.change" when the player or the Stalker moves into another zone (or out of all zones).
+    void TrackZones()
+    {
+        if (ZoneRegistry.All.Count == 0) return;
+        if (player != null) playerZone = TrackZone("player", player.transform.position, playerZone);
+        if (stalker != null) stalkerZone = TrackZone("stalker", stalker.transform.position, stalkerZone);
+    }
+
+    static string TrackZone(string who, Vector3 position, string previous)
+    {
+        string current = ZoneRegistry.IdAt(position);
+        if (current != previous)
+            RunLog.Event("zone.change").Str("who", who).Str("from", previous).Str("to", current).Vec("pos", position).Send();
+        return current;
     }
 }

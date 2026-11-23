@@ -57,6 +57,9 @@ public class StalkerTraceHarness : MonoBehaviour
     // "default": activation, chase, catch, stun, hits, death.
     // "lose":    activation and detection, then the player is moved out of sight and hearing range.
     // "contact": like default but the player keeps the real controller, standing still; catch, then hits.
+    // "noise":   approach the Stalker from behind crouching, stand still, then walk; checks hearing (D22).
+    // "fly":     debug flight (double-tap Jump): rise, fly forward, stop, fall (Editor and development builds).
+    // "battery": flashlight on until the battery runs out, a refused switch-on, then a switch-on after recharging.
     // "input":   the real player controller driven through ScriptedInputSource (no Stalker involvement);
     //            traces the player instead of the Stalker.
     string scenario = "default";
@@ -81,7 +84,7 @@ public class StalkerTraceHarness : MonoBehaviour
         playerBody = player.GetComponent<Rigidbody>();
         stalkerStart = stalker.transform.position;
 
-        if (scenario == "input")
+        if (scenario == "input" || scenario == "battery" || scenario == "fly")
         {
             scripted = new ScriptedInputSource("bot:harness");
             player.InputRouter.SetSource(scripted);
@@ -94,7 +97,7 @@ public class StalkerTraceHarness : MonoBehaviour
             virtualKeyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>("HarnessKeyboard");
             virtualMouse = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>("HarnessMouse");
         }
-        if (scenario == "input" || scenario == "keys")
+        if (scenario == "input" || scenario == "keys" || scenario == "battery" || scenario == "fly")
             flashlightController = FindAnyObjectByType<FlashlightController>();
 
         writer = new StreamWriter(outputPath, false, new UTF8Encoding(false));
@@ -128,6 +131,23 @@ public class StalkerTraceHarness : MonoBehaviour
             RunInputScript();
             return;
         }
+        if (scenario == "fly")
+        {
+            // Debug flight: double-tap Jump, rise, fly forward, double-tap again, fall back under gravity.
+            if (frame == 0) Place(player.transform.position); // stand on the ground surface above the spawn
+            scripted.Move = Vector2.zero;
+            scripted.Jump = frame == 10 || frame == 14 || (frame >= 30 && frame < 80) || frame == 200 || frame == 204;
+            if (frame >= 90 && frame < 190) scripted.Move = new Vector2(0f, 1f);
+            return;
+        }
+        if (scenario == "battery")
+        {
+            // Presses go through the input layer, so the real FlashlightController applies the battery rules.
+            if (frame == 50) scripted.PressFlashlight();    // t = 1 s: on, battery runs out after about 30 s
+            if (frame == 1650) scripted.PressFlashlight();  // t = 33 s: empty, so the switch-on is refused
+            if (frame == 2000) scripted.PressFlashlight();  // t = 40 s: about 27 %, switches on
+            return;
+        }
 
         var gm = GameManager.Instance;
         GameState gs = gm != null ? gm.currentState : GameState.Exploration;
@@ -136,6 +156,32 @@ public class StalkerTraceHarness : MonoBehaviour
         Vector3 away = (Vector3.zero - stalkerStart);
         away.y = 0f;
         away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
+
+        if (scenario == "noise")
+        {
+            // Hearing check (D22): the player approaches the Stalker from behind, first crouching (5 m steps),
+            // then stands still (silent), then walks (15 m steps). The trace's see/hear flags show which
+            // sense picked the player up, and when.
+            if (phase == 0)
+            {
+                scripted = new ScriptedInputSource("bot:harness");
+                player.InputRouter.SetSource(scripted);
+                Vector3 back = -stalker.transform.forward;
+                back.y = 0f;
+                back = back.sqrMagnitude > 0.01f ? back.normalized : away;
+                Place(stalkerStart + back * 32f); // just outside the 30 m proximity activation
+                phase = 1;
+            }
+            Aim(stalker.transform.position + Vector3.up * 2f);
+
+            float t = Time.time;
+            scripted.Move = Vector2.zero;
+            scripted.Crouch = false;
+            if (t >= 1f && t < 10f) scripted.Crouch = true;   // stays crouched while stopping, so no walk step slips out
+            if (t >= 1f && t < 7f) scripted.Move = new Vector2(0f, 1f);
+            if (t >= 10f && t < 13f) scripted.Move = new Vector2(0f, 1f);
+            return;
+        }
 
         if (scenario == "contact")
         {
@@ -340,7 +386,7 @@ public class StalkerTraceHarness : MonoBehaviour
         var gm = GameManager.Instance;
         sb.Clear();
 
-        if (scenario == "input" || scenario == "keys")
+        if (scenario == "input" || scenario == "keys" || scenario == "battery" || scenario == "fly")
         {
             sb.Append("f=").Append(frame);
             sb.Append(" t=").Append(F(Time.time, 2));
@@ -350,11 +396,14 @@ public class StalkerTraceHarness : MonoBehaviour
             sb.Append(" crouch=").Append(B(player.IsCrouching));
             sb.Append(" sprint=").Append(B(player.IsSprinting));
             sb.Append(" noise=").Append(F(player.NoiseLevel, 3));
-            if (flashlightController != null) sb.Append(" light=").Append(B(flashlightController.IsOn));
+            sb.Append(" fly=").Append(B(player.IsFlying));
+            if (flashlightController != null)
+                sb.Append(" light=").Append(B(flashlightController.IsOn))
+                  .Append(" bat=").Append(F(flashlightController.BatteryPercent, 3));
             if (playerCam != null) sb.Append(" cam=").Append(V(playerCam.transform.eulerAngles));
             if (player.orientation != null) sb.Append(" ori=").Append(F(player.orientation.eulerAngles.y, 3));
             if (gm != null) sb.Append(" gs=").Append(gm.currentState);
-            WriteLineAndAdvance(1000);
+            WriteLineAndAdvance(scenario == "battery" ? 2250 : scenario == "fly" ? 400 : 1000);
             return;
         }
 
@@ -364,6 +413,8 @@ public class StalkerTraceHarness : MonoBehaviour
         sb.Append(" pos=").Append(V(stalker.transform.position));
         sb.Append(" yaw=").Append(F(stalker.transform.eulerAngles.y, 3));
         sb.Append(" mode=").Append(stalker.ModeName);
+        var percept = stalker.LastPercept;
+        sb.Append(" see=").Append(B(percept.CanSee)).Append(" hear=").Append(B(percept.CanHear));
         sb.Append(" act=").Append(B(stalker.activated));
         sb.Append(" ch=").Append(B(stalker.IsChasing));
         sb.Append(" se=").Append(B(stalker.IsSearching));
