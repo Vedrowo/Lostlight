@@ -55,5 +55,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: a456982f0ca82bb4fa6b68b4993a864e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5878354762581538593}
   m_SourcePrefab: {fileID: 100100000, guid: a456982f0ca82bb4fa6b68b4993a864e, type: 3}
+--- !u!1 &2174528438608096872 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a456982f0ca82bb4fa6b68b4993a864e, type: 3}
+  m_PrefabInstance: {fileID: 6124630951420125479}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5878354762581538593
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2174528438608096872}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b4a548c959dd4b4a9ed0bb5d9b8da3e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NavMeshComponents::UnityEngine.AI.NavMeshModifier
+  m_OverrideArea: 0
+  m_Area: 0
+  m_IgnoreFromBuild: 1
+  m_AffectedAgents: ffffffff

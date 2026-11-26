@@ -51,6 +51,8 @@ Split of work:
 
 ### 4. Hiding spots
 
+> **Changed by D31 (2026-11-23):** hiding is crouching inside a bush with the flashlight off, without interaction, entry or exit points. What is built is in [CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md), "Hiding". The original proposal below is kept for the record.
+
 - **Now:** none.
 - **Proposal:** a `HidingSpot` interactable with these placed points:
   - an *entry* point where the player stands to enter;
@@ -79,6 +81,7 @@ Split of work:
   - Lighting adds a visible light and makes a loud noise, so it is a risk the player chooses when to take.
   - Visual suggestion: a ring of the existing `PT_Menhir_Rock_02` standing stones.
 - **Needs the owner:** what the items are, and how lighting works. **[DECISION 4]**
+- **Decided 2026-11-24 (D32):** the items are the owner's candles; they are placed on the circle's three spots, light together once all are placed, and the Stalker is then exorcised in the circle. This replaces lighting one at a time (D25).
 
 ### 6. Flashlight battery (D14)
 
@@ -187,8 +190,10 @@ Concrete rules, so nothing has to be rebuilt for the AI later.
 | 4a | **Done 2026-11-13.** Interaction system; navigation check (bug with negative agent IDs fixed); Stalker body (D28); owner created the `Stalker` agent type and second surface, re-baked, saved; check reports OK; trace baselines re-recorded (`ml/runs/trace/baseline_4a/`). |
 | 4b | **Done 2026-11-15** (play-tested): flashlight battery (D23), HUD bar, logging; 22 EditMode tests pass; Stalker traces unchanged; `battery` trace verifies drain, empty, refusal and recharge. |
 | 4c | **Done 2026-11-15** (play-tested; radii raised about 20 %, D29): noise events and noise-based Stalker hearing (D22); player footsteps and landing, Stalker footsteps and scream emit noise; 28 EditMode tests pass; new `noise` trace scenario; Stalker trace baselines re-recorded (`ml/runs/trace/s4c/`). |
-| 4d | **Code done 2026-11-15**: `Zone`, `ZoneRegistry`, Create Zone and Check Zones tools, zone logging; 35 EditMode tests pass; traces unchanged. **Waiting for the owner to place zones** (see "Unity setup for step 4d"). |
-| 4e to 4g | Not started |
+| 4d | **Done 2026-11-24** (owner accepted it for the current state of the game). Code 2026-11-15: `Zone`, `ZoneRegistry`, Create Zone and Check Zones tools, zone logging. Map 2026-11-23/24: 12 suggested zones placed in `MainGame 1` and the patrol points extended to every zone (Create Suggested Patrol Points), tunnel entrance rocks excluded from the NavMesh bake; Stalker sight under ceilings and Stalker-NavMesh search points fixed for the tunnels (not yet play-tested). Zones may be revised as the map grows. |
+| 4e | **Done 2026-11-23** (play-tested by the owner on six bushes in `MainGame 1`; D31): `HidingSpot`, `PlayerHiding`, `HiddenEffect`, Stalker sight rule and spot checking in the scripted brain, editor tools, logging; 39 EditMode tests pass. Traces not re-recorded (new map; behaviour only changes when the player hides). |
+| 4f | **Code done 2026-11-24** (D32): `RitualSite`, `RitualCandle`, `CandleFlame`, `RitualHud`, `StalkerExorcismEffect`, Stalker exorcism and `GameState.StalkerExorcised`, truck unlock, editor tools, navigation check, logging; 44 EditMode tests pass. Set up and play-tested by the owner 2026-11-24 (works); fixes for aiming anywhere on the circle and for player movement after the exorcism play-tested by the owner the same day (works). |
+| 4g | **Code done 2026-11-24** (D27): zone patrol (`StalkerPatrol`, area visits in `StalkerActions`, the choice in `ScriptedStalkerBrain.Patrol`, per-zone memory), Check Zones notes zones without points instead of failing; trace harness adapted and baselines re-recorded on `MainGame 1` (`ml/runs/trace/s4g/`); 47 EditMode tests pass. **Waiting for the owner's full play-test** (see "Play-test for step 4g"). |
 
 ## Unity setup for step 4a (owner)
 
@@ -215,6 +220,25 @@ Expected effect: with a larger agent the Stalker keeps a little more distance fr
 
 Zones are part of your map design; these are the technical rules (map requirement E).
 
+**Shortcut for `MainGame 1` (PROPOSED layout, 2026-11-23):** **Lostlight > Map > Create Suggested Zones (MainGame 1)** creates 12 zones in four rows (south to north), worked out from the landmarks, patrol points, tunnels and bushes. Adjust them, then follow steps 5 to 7. In this layout three zones have no patrol point yet: `central_woods`, `stalker_den`, `truck`.
+
+**Patrol points for `MainGame 1` (PROPOSED positions, 2026-11-23):** the owner chose to keep patrol points and aim for 2 to 3 per zone. **Lostlight > Map > Create Suggested Patrol Points (MainGame 1)** adds 18 points (positions in `ZoneTools.SuggestedPatrolMainGame1`) under `Points`, named on from the existing `PointN`, and appends them to the Stalker's `patrolPoints`. Each is snapped to the Stalker NavMesh (up to 10 m) and skipped if off it, unreachable from the Stalker, or within 15 m of an existing point; the Console lists what was added or skipped. Undo reverts it. Check each point in the Scene view, then run Check Zones and Check Navigation. Note: until step 4g, patrol still picks points near the player's true position, so more points change how closely the patrol follows the player.
+
+| Zone | Centre (x, z) | Size (x × z) | Contains |
+|---|---|---|---|
+| `camp` | 85, -370 | 130 × 140 | journal, a bush, patrol 0 and 1, the capture wake point |
+| `south_woods` | 185, -370 | 70 × 140 | patrol 3 |
+| `camp_tunnel` | 255, -370 | 70 × 140 | the camp tunnel, patrol 4 |
+| `ritual_site` | 360, -370 | 140 × 140 | player spawn, ritual circle, bridge, a bush, patrol 5 |
+| `west_tunnel` | 90, -225 | 140 × 150 | the third tunnel, a bush, patrol 2 (also the capture Stalker destination) |
+| `central_woods` | 220, -225 | 120 × 150 | a bush |
+| `east_woods` | 355, -225 | 150 × 150 | a bush, patrol 6 |
+| `north_west` | 90, -45 | 140 × 210 | wooden board, patrol 11 and 12 |
+| `north_central` | 220, -95 | 120 × 110 | patrol 10 |
+| `north_east` | 355, -95 | 150 × 110 | patrol 7, 8 and 9 |
+| `stalker_den` | 220, 25 | 120 × 130 | the den tunnel, the Stalker's start |
+| `truck` | 355, 10 | 150 × 100 | the truck, a bush |
+
 1. **Decide the core first** (D26: about 200 × 200 m). Zones only need to cover the core and the routes into it. Areas outside all zones are logged as `none`.
 2. **Create each zone** with **Lostlight > Map > Create Zone**. A 60 × 60 m box appears under a `Zones` object at the centre of your Scene view.
    - Move it, and rotate it around Y if useful.
@@ -232,3 +256,32 @@ Zones are part of your map design; these are the technical rules (map requiremen
 5. **Each zone needs at least one patrol point.** Move existing `Points` children into zones, or duplicate one.
 6. **Run Lostlight > Map > Check Zones until it reports OK.** That means no overlaps, at least 95 % of walkable ground covered, and every zone has a patrol point.
 7. Save the scene.
+
+## Play-test for step 4g (owner)
+
+First, so the Stalker stops walking through painted trees: run **Lostlight > Map > Create Tree NavMesh Blockers**, press **Bake** on both NavMesh surfaces, run **Lostlight > Map > Check Navigation**, and save. The zones and patrol points from 4d are used as they are. Then play `MainGame 1` and check:
+1. Patrol: with the Stalker awake and you hidden or far away, it walks zone to zone (two points per zone, then on), not towards you. The run log's `stalker.patrol_zone` lines name each zone it picks.
+2. It covers the map over time and does not keep returning to the same zone; zones it searched recently come later.
+3. After losing you it searches, then patrols on from there; it does not head straight back to you.
+4. Tunnels, the den and the truck zone: it walks through them without getting stuck.
+5. The whole game in one go: journal, candles, ritual, truck; and a run where you get caught, wake up and finish.
+6. Feel: if patrol now feels too empty (the Stalker too rarely nearby), the knobs are `patrolZoneChoices`, `maxPointsPerZoneVisit` and `randomSpotsPerZone` on the Stalker, or a later explicit "director" hint shared by both brains (D27).
+
+## Unity setup for step 4f (owner)
+
+1. Place the candles: five spots (D32), spread over different zones, at least 25 m apart, all reachable on foot and on the Stalker's NavMesh. Keep them under `Candles`.
+2. Select all candles and run **Lostlight > Ritual > Make Ritual Candles From Selection** (ids `candle_1` to `candle_5`; they appear in the logs).
+3. Select `RitualCircle` and run **Lostlight > Ritual > Set Up Ritual Site (Selected Circle)**. It adds `RitualSite`, three `CandleSlot` children (orange gizmos) laid out on the circle, a `StalkerPoint` (blue) in the middle, and the flame material.
+4. Move `CandleSlot1` to `CandleSlot3` onto the circle's three candle spots (the candle's bottom is placed on the slot point, so put each slot on the surface), and `StalkerPoint` to where the Stalker should stand.
+5. Run **Lostlight > Ritual > Check Ritual** and **Lostlight > Map > Check Navigation**, then save.
+6. Play-test: three candles are in the run (the Console says which); pick them up (icons bottom right); place them on the circle; they light, the Stalker appears in the circle and fades out; the truck then works. For a repeatable set of candles while testing, set `fixedSeed` on `RitualSite` to 0 or more (set it back to -1 after).
+7. Tune if needed: ceremony timing and `placeNoise` on `RitualSite`; flame size and light are the defaults in `CandleFlame` (the component is added when a candle lights); the fade in `StalkerExorcismEffect`.
+
+## Unity setup for step 4e (owner)
+
+1. In `MainGame 1`, select the six bushes under `Bushes` and run **Lostlight > Map > Make Hiding Spots From Selection**. Each gets a `HidingSpot` with an id made from its name; rename the ids if you like (they appear in logs).
+2. Run **Lostlight > Map > Check Hiding Spots**: it lists each spot's footprint (the green box gizmo) and notes spots closer than 25 m to each other or too small to fit the player.
+3. Run **Lostlight > Map > Check Navigation**: every spot needs Stalker NavMesh near it (its search point).
+4. If a bush's green box is too big or too small, change `footprintScale` (share of the bush's width that counts as inside, default 0.8). For an exact place where the Stalker checks, assign `searchPoint` (an empty child).
+5. Save the scene and play-test: crouch inside a bush with the flashlight off (dark vignette fades in); switch the light on (it fades out); let the Stalker watch you hide (it comes to check and finds you); hide out of its sight (it should lose you).
+

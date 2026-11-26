@@ -140,6 +140,23 @@ public class PlayerMovement : MonoBehaviour
     bool standBlocked;          // a ceiling is too low to stand up: stay crouched
 
     float FootDepth => footDepth > 0f ? footDepth : playerHeight * 0.5f;
+
+    // The bottom of the body, for hiding spots and other checks at the feet.
+    public Vector3 FeetPosition => transform.position + Vector3.down * FootDepth;
+
+    // Where other characters' sight looks at the body (D33): the camera, which is the highest point that
+    // counts (the capsule's headClearance above it never gives the player away), and the torso, both on the
+    // body's axis. Crouching lowers both, since the camera drops. Being out of view from the camera's spot
+    // therefore means being hidden.
+    public Vector3 SightEyePoint => cameraTransform != null ? cameraTransform.position : transform.position + Vector3.up * 0.7f;
+    public Vector3 SightTorsoPoint
+    {
+        get
+        {
+            Vector3 eye = SightEyePoint;
+            return new Vector3(eye.x, Mathf.Lerp(FeetPosition.y, eye.y, 0.55f), eye.z);
+        }
+    }
     public LayerMask whatIsGround;
     bool grounded;
 
@@ -200,6 +217,8 @@ public class PlayerMovement : MonoBehaviour
     public float walkStepNoise = 18f;
     [Tooltip("Audible radius in metres of one footstep while sprinting.")]
     public float sprintStepNoise = 42f;
+    [Tooltip("Multiplier on the walking and sprinting footstep radii (not crouching). D35, PROPOSED value.")]
+    public float footstepNoiseMultiplier = 1.5f;
     [Tooltip("Audible radius in metres of landing after a jump or fall.")]
     public float landingNoise = 24f;
     [Tooltip("Seconds in the air before touching down counts as a landing.")]
@@ -282,6 +301,10 @@ public class PlayerMovement : MonoBehaviour
         // One interaction system for the player (stage 4); added here so scenes need no change.
         if (GetComponent<PlayerInteractor>() == null)
             gameObject.AddComponent<PlayerInteractor>();
+
+        // Hiding in bushes (stage 4e), added the same way.
+        if (GetComponent<PlayerHiding>() == null)
+            gameObject.AddComponent<PlayerHiding>();
     }
 
     // The input router of this player (human or Player AI). Use its SetSource to change who plays.
@@ -333,13 +356,16 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    // Game states in which the player controls the character. StalkerExorcised (stage 4f): after the
+    // ritual the player walks to the truck.
+    public static bool IsMovementState(GameState state) =>
+        state == GameState.Exploration || state == GameState.EscapeSequence ||
+        state == GameState.Chased || state == GameState.StalkerExorcised;
+
     void Update()
     {
         // Prevent player input and player-driven movement when the game is not in a playable movement state
-        if (GameManager.Instance != null &&
-            GameManager.Instance.currentState != GameState.Exploration &&
-            GameManager.Instance.currentState != GameState.EscapeSequence &&
-            GameManager.Instance.currentState != GameState.Chased)
+        if (GameManager.Instance != null && !IsMovementState(GameManager.Instance.currentState))
         {
             horizontalInput = 0f;
             verticalInput = 0f;
@@ -376,10 +402,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (GameManager.Instance != null &&
-            GameManager.Instance.currentState != GameState.Exploration &&
-            GameManager.Instance.currentState != GameState.EscapeSequence &&
-            GameManager.Instance.currentState != GameState.Chased)
+        if (GameManager.Instance != null && !IsMovementState(GameManager.Instance.currentState))
         {
             if (rb != null && !isFlying) rb.useGravity = true;
             return;
@@ -1012,11 +1035,11 @@ public class PlayerMovement : MonoBehaviour
 
             // Every footstep is a noise event; the stance sets how far it carries (same rule as the step rhythm).
             if (isSprinting && currentStamina > 1)
-                NoiseSystem.Emit(transform.position, sprintStepNoise, NoiseSource.Player, "footstep_sprint");
+                NoiseSystem.Emit(transform.position, sprintStepNoise * footstepNoiseMultiplier, NoiseSource.Player, "footstep_sprint");
             else if (isCrouching)
                 NoiseSystem.Emit(transform.position, crouchStepNoise, NoiseSource.Player, "footstep_crouch");
             else
-                NoiseSystem.Emit(transform.position, walkStepNoise, NoiseSource.Player, "footstep_walk");
+                NoiseSystem.Emit(transform.position, walkStepNoise * footstepNoiseMultiplier, NoiseSource.Player, "footstep_walk");
 
             if (footstepSounds.Length == 0) { stepTimer = 0f; return; }
 

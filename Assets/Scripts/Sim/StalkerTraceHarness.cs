@@ -54,10 +54,14 @@ public class StalkerTraceHarness : MonoBehaviour
         if (s >= 0 && s + 1 < args.Length) h.scenario = args[s + 1];
     }
 
-    // "default": activation, chase, catch, stun, hits, death.
-    // "lose":    activation and detection, then the player is moved out of sight and hearing range.
+    // "default": chase, catch, stun, hits, death. (Since D34 step M2 the Stalker is active from the start;
+    //            the opening look-at and look-away phases remain but no longer wake it.)
+    // "lose":    detection, then the player is moved out of sight and hearing range.
     // "contact": like default but the player keeps the real controller, standing still; catch, then hits.
     // "noise":   approach the Stalker from behind crouching, stand still, then walk; checks hearing (D22).
+    // "stalk":   stand 45 m in front of it, look at it briefly, then look away; checks Passive mode (D34).
+    // "strafe":  walk sideways in front of it, switching every 1.5 s; checks the aimed attack (D36).
+    // "flee":    stand 45 m in front of it while it stalks, then sprint away; checks tracking.
     // "fly":     debug flight (double-tap Jump): rise, fly forward, stop, fall (Editor and development builds).
     // "battery": flashlight on until the battery runs out, a refused switch-on, then a switch-on after recharging.
     // "input":   the real player controller driven through ScriptedInputSource (no Stalker involvement);
@@ -159,9 +163,11 @@ public class StalkerTraceHarness : MonoBehaviour
 
         if (scenario == "noise")
         {
-            // Hearing check (D22): the player approaches the Stalker from behind, first crouching (5 m steps),
-            // then stands still (silent), then walks (15 m steps). The trace's see/hear flags show which
-            // sense picked the player up, and when.
+            // Hearing check (D22): the player starts 30 m behind the Stalker (its blind side), follows it
+            // crouching (crouch steps carry 5 m: not heard), then stands still (silent), then sprints (sprint
+            // steps carry 52.5 m since D35: heard). (Walking, 22.5 m, does not close the gap on a patrol at 7 m/s.) Since the Stalker patrols from the start
+            // (D34 M2) the player is placed behind where it is at the start, once (every placement is a landing,
+            // and landings are loud).
             if (phase == 0)
             {
                 scripted = new ScriptedInputSource("bot:harness");
@@ -169,17 +175,90 @@ public class StalkerTraceHarness : MonoBehaviour
                 Vector3 back = -stalker.transform.forward;
                 back.y = 0f;
                 back = back.sqrMagnitude > 0.01f ? back.normalized : away;
-                Place(stalkerStart + back * 32f); // just outside the 30 m proximity activation
+                Place(stalker.transform.position + back * 30f);
                 phase = 1;
             }
+            if (inCapture) { scripted.Move = Vector2.zero; return; }
             Aim(stalker.transform.position + Vector3.up * 2f);
 
             float t = Time.time;
             scripted.Move = Vector2.zero;
             scripted.Crouch = false;
+            scripted.Sprint = false;
             if (t >= 1f && t < 10f) scripted.Crouch = true;   // stays crouched while stopping, so no walk step slips out
-            if (t >= 1f && t < 7f) scripted.Move = new Vector2(0f, 1f);
-            if (t >= 10f && t < 13f) scripted.Move = new Vector2(0f, 1f);
+            if (t >= 1f && t < 8f) scripted.Move = new Vector2(0f, 1f);
+            if (t >= 10f && t < 20f) { scripted.Move = new Vector2(0f, 1f); scripted.Sprint = true; }
+            return;
+        }
+
+        if (scenario == "flee")
+        {
+            // Tracking (D34 M3 follow-up): the player stands 45 m in front of the Stalker (it starts stalking),
+            // then at 6 s turns and sprints straight away from it for 6 s, then walks on.
+            if (phase == 0)
+            {
+                scripted = new ScriptedInputSource("bot:harness");
+                player.InputRouter.SetSource(scripted);
+                Vector3 fwd = stalker.transform.forward; fwd.y = 0f;
+                fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : away;
+                Place(stalker.transform.position + fwd * 45f);
+                fleeDirection = fwd;
+                phase = 1;
+            }
+            if (inCapture) { scripted.Move = Vector2.zero; scripted.Sprint = false; return; }
+            float ft = Time.time;
+            if (ft < 6f) { Aim(stalker.transform.position + Vector3.up * 2f); scripted.Move = Vector2.zero; scripted.Sprint = false; }
+            else
+            {
+                Aim(playerCam.transform.position + fleeDirection * 20f);
+                scripted.Move = new Vector2(0f, 1f);
+                scripted.Sprint = ft < 12f;
+            }
+            return;
+        }
+
+        if (scenario == "strafe")
+        {
+            // Aimed attacks (D36): the player keeps the real controller and walks sideways (never
+            // sprinting), switching direction every 1.5 s, facing the Stalker; it should still land hits.
+            if (phase == 0)
+            {
+                scripted = new ScriptedInputSource("bot:harness");
+                player.InputRouter.SetSource(scripted);
+                Vector3 fwd = stalker.transform.forward; fwd.y = 0f;
+                fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : away;
+                Place(stalker.transform.position + fwd * 15f);
+                phase = 1;
+            }
+            if (inCapture) { scripted.Move = Vector2.zero; return; }
+            if (gs == GameState.EscapeSequence && phase == 1)
+            {
+                if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
+                if (Time.time - escapeSequenceSince > 2f) { phase = 2; nextViewPlaceTime = 0f; }
+            }
+            if (phase == 2) StepIntoView();
+            Aim(stalker.transform.position + Vector3.up * 2f);
+            scripted.Move = new Vector2(Mathf.FloorToInt(Time.time / 1.5f) % 2 == 0 ? 1f : -1f, 0f);
+            return;
+        }
+
+        if (scenario == "stalk")
+        {
+            // Passive mode (D34): the player stands 45 m in front of the Stalker (seen, but farther than
+            // huntRange, so it stalks), looks away, looks at it from 8 s to 10 s (it should withdraw), then
+            // looks away and stands still until it strikes (patience, or the player is in the open).
+            if (phase == 0)
+            {
+                scripted = new ScriptedInputSource("bot:harness");
+                player.InputRouter.SetSource(scripted);
+                Vector3 fwd = stalker.transform.forward; fwd.y = 0f;
+                fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : away;
+                Place(stalker.transform.position + fwd * 45f);
+                phase = 1;
+            }
+            Vector3 toStalker = stalker.transform.position - playerCam.transform.position; toStalker.y = 0f;
+            bool lookAt = Time.time >= 8f && Time.time < 10f;
+            Aim(lookAt ? stalker.transform.position + Vector3.up * 2f : playerCam.transform.position - toStalker.normalized * 10f);
             return;
         }
 
@@ -196,6 +275,7 @@ public class StalkerTraceHarness : MonoBehaviour
                     phase = 1;
                     break;
                 case 1:
+                    if (gm != null && !gm.hasBeenCaught) StepIntoView();
                     if (gs == GameState.EscapeSequence)
                     {
                         if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
@@ -208,6 +288,9 @@ public class StalkerTraceHarness : MonoBehaviour
                             phase = 2;
                         }
                     }
+                    break;
+                case 2:
+                    if (!inCapture) StepIntoView();
                     break;
             }
             return;
@@ -225,6 +308,7 @@ public class StalkerTraceHarness : MonoBehaviour
                     phase = 1;
                     break;
                 case 1: // as soon as the chase starts, get far out of sight (60 m) and hearing (50 m) range
+                    StepIntoView();
                     if (stalker.IsChasing)
                     {
                         Place(stalkerStart + away * 150f);
@@ -243,13 +327,14 @@ public class StalkerTraceHarness : MonoBehaviour
                 break;
 
             case 1: // keep looking for 0.6 s, so the Stalker counts as "seen"
-                Aim(stalker.transform.position + Vector3.up * stalker.eyeHeight);
+                Aim(stalker.transform.position + Vector3.up * stalker.EyeHeightWorld);
                 if (Time.time - phaseStartTime > 0.6f) { phase = 2; phaseStartTime = Time.time; }
                 break;
 
-            case 2: // look away: sight activation, then the chase and the capture follow on their own
+            case 2: // look away, then step into the Stalker's view; the chase and the capture follow on their own
                 Aim(playerCam.transform.position + away * 10f);
                 if (gm != null && gm.hasBeenCaught) phase = 3;
+                else if (stalker.activated) StepIntoView();
                 else if (!stalker.activated && Time.time - phaseStartTime > 1.5f)
                 {
                     // Sight activation did not happen (line of sight can be blocked by terrain):
@@ -261,6 +346,11 @@ public class StalkerTraceHarness : MonoBehaviour
 
             case 6: // proximity activation path; continue as in phase 2
                 if (gm != null && gm.hasBeenCaught) phase = 3;
+                else StepIntoView();
+                break;
+
+            case 5: // after the stun: be found again for the hits
+                if (!inCapture) StepIntoView();
                 break;
 
             case 3: // wait for the capture sequence to finish
@@ -281,7 +371,7 @@ public class StalkerTraceHarness : MonoBehaviour
                 break;
 
             case 4: // keep the beam on the Stalker for 6 s, then switch it off and stand still
-                Aim(stalker.transform.position + Vector3.up * stalker.eyeHeight);
+                Aim(stalker.transform.position + Vector3.up * stalker.EyeHeightWorld);
                 if (Time.time - phaseStartTime > 6f)
                 {
                     if (flashlight != null) flashlight.enabled = false;
@@ -358,6 +448,20 @@ public class StalkerTraceHarness : MonoBehaviour
 
     UnityEngine.InputSystem.Keyboard virtualKeyboard;
     UnityEngine.InputSystem.Mouse virtualMouse;
+
+    // Since the zone patrol (stage 4g, D27) the Stalker no longer walks towards the player, so the scripted
+    // player steps into its view instead: 18 m in front of it, again every 2 s until it starts chasing.
+    float nextViewPlaceTime;
+    Vector3 fleeDirection;
+    void StepIntoView()
+    {
+        if (!stalker.activated || stalker.IsChasing || stalker.IsStunned || Time.time < nextViewPlaceTime) return;
+        Vector3 forward = stalker.transform.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude > 0.01f ? forward.normalized : Vector3.forward;
+        Place(stalker.transform.position + forward * 18f);
+        nextViewPlaceTime = Time.time + 2f;
+    }
 
     void Place(Vector3 pos)
     {

@@ -12,7 +12,7 @@ This file is the entry point for any coding agent. Read it first, then follow th
 
 ## Current objectives
 - Build, in about two months from 2026-11-12, a working base: a restructured Stalker, an autonomous player bot, run logging, a reinforcement-learning Stalker brain, and a comparison against the scripted Stalker.
-- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
+- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. Steps 4a to 4f are done; 4g (zone patrol, D27) is coded and waits for the owner's full play-test. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
 - **Never start training of the enemy AI without the owner's explicit approval** (Documentation/DECISIONS.md, D17). Real training belongs to roadmap stage 7, after the game, Player AI and training environment are complete. Tooling checks with the throwaway smoke-test agent are not enemy AI training.
 
 ## Documentation
@@ -70,6 +70,10 @@ Read when relevant to the task:
 - Anything the player can use goes through the interaction system: derive from `Interactable` (Assets/Scripts/Interaction); do not read the Interact action directly.
 - Anything that should be audible to the AIs is emitted with `NoiseSystem.Emit` (Assets/Scripts/Noise); anything that hears uses `NoiseHearing`. Never let an AI hear by reading distances or another character's state (D22).
 - Map areas are labelled with `Zone` components (Assets/Scripts/Zones); look them up with `ZoneRegistry`. Zones never reveal where the other character is. After zone edits run `Lostlight > Map > Check Zones`.
+- Sight looks at the player's body points (`PlayerMovement.SightEyePoint`, `SightTorsoPoint`, D33); obstacles that should give cover go on layer VisionObstacle.
+- Hiding goes through `HidingSpot` and `PlayerHiding` (Assets/Scripts/Hiding, D31). The Stalker learns about hiding only through `StalkerPerception` (hiding is a sight rule); never let a brain read `PlayerHiding` directly.
+- The ritual goes through `RitualSite` and `RitualCandle` (Assets/Scripts/Ritual, D32). The exorcism is a game rule applied with `StalkerMove.Exorcise`; brains never call it.
+- Painted terrain trees are not in the NavMesh bake by themselves: after painting trees run `Lostlight > Map > Create Tree NavMesh Blockers`, then re-bake both surfaces. Hand-placed trees block through a NavMeshModifierVolume in their prefabs (the LOD billboards are ignored); a new tree prefab needs the same.
 - After map or NavMesh changes, run `Lostlight > Map > Check Navigation`; new Stalker destinations (hiding-spot search points, ritual spawns) must be added to that check.
 - Keep solutions compatible with URP.
 - Keep all scripts UTF-8.

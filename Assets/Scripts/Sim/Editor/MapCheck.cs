@@ -52,6 +52,15 @@ public static class MapCheck
         foreach (var s in Object.FindObjectsByType<Unity.AI.Navigation.NavMeshSurface>(FindObjectsSortMode.None))
             problems += ReportSurface(report, s.name, s.agentTypeID, s.navMeshData, bakedAgentTypes);
 
+        // Terrain trees are not in the bake unless TreeNavBlockers has made a blocker for each trunk.
+        var (blockers, trees) = TreeNavBlockers.Counts();
+        if (trees > 0)
+        {
+            report.AppendLine($"Terrain trees with a collider: {trees}; trunk blockers: {blockers}.");
+            if (blockers != trees)
+                report.AppendLine("  NOTE: trunk blockers do not match the trees; run Lostlight > Map > Create Tree NavMesh Blockers, then re-bake both surfaces.");
+        }
+
         // The Stalker's agent.
         var stalker = Object.FindAnyObjectByType<StalkerMove>();
         if (stalker == null)
@@ -89,6 +98,41 @@ public static class MapCheck
             if (problem != null) { problems++; report.AppendLine($"  PROBLEM: {label} '{t.name}' at {t.position}: {problem}"); }
         }
         report.AppendLine($"Checked {points.Count} Stalker destinations.");
+
+        // Hiding-spot search points (stage 4e): where the Stalker stands to check a spot. Same rule as
+        // StalkerActions.SearchPointFor: searchPoint if set, else the nearest NavMesh point to the centre.
+        var spots = Object.FindObjectsByType<HidingSpot>(FindObjectsSortMode.None);
+        foreach (var s in spots)
+        {
+            Vector3 wanted = s.searchPoint != null ? s.searchPoint.position : s.Footprint.center;
+            float range = Mathf.Max(s.Footprint.extents.x, s.Footprint.extents.z) + 4f;
+            string problem = null;
+            if (!NavMesh.SamplePosition(wanted, out NavMeshHit hit, range, filter))
+                problem = $"no Stalker NavMesh within {range:0.0} m of its {(s.searchPoint != null ? "search point" : "centre")}";
+            else if (haveStart && (!NavMesh.CalculatePath(startHit.position, hit.position, filter, path) || path.status != NavMeshPathStatus.PathComplete))
+                problem = "search point not reachable from the Stalker's position";
+            if (problem != null) { problems++; report.AppendLine($"  PROBLEM: hiding spot '{s.Id}': {problem}"); }
+        }
+        report.AppendLine($"Checked {spots.Length} hiding-spot search points.");
+
+        // Ritual (stage 4f): the Stalker is warped onto its point, so it must be on the Stalker NavMesh;
+        // candle spots must be reachable for it (it may guard or search them).
+        var ritualPoints = new List<(string label, Vector3 pos, float range)>();
+        var site = Object.FindAnyObjectByType<RitualSite>(FindObjectsInactive.Include);
+        if (site != null)
+            ritualPoints.Add(("ritual Stalker point", site.stalkerPoint != null ? site.stalkerPoint.position : site.transform.position, 2f));
+        foreach (var c in Object.FindObjectsByType<RitualCandle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            ritualPoints.Add(($"candle '{c.Id}'", c.transform.position, 4f));
+        foreach (var (label, pos, range) in ritualPoints)
+        {
+            string problem = null;
+            if (!NavMesh.SamplePosition(pos, out NavMeshHit hit, range, filter))
+                problem = $"no Stalker NavMesh within {range:0} m";
+            else if (haveStart && (!NavMesh.CalculatePath(startHit.position, hit.position, filter, path) || path.status != NavMeshPathStatus.PathComplete))
+                problem = "not reachable from the Stalker's position";
+            if (problem != null) { problems++; report.AppendLine($"  PROBLEM: {label} at {pos}: {problem}"); }
+        }
+        report.AppendLine($"Checked {ritualPoints.Count} ritual points.");
 
         // The player's wake point is for the player (humanoid agent), checked against agent type 0.
         if (capture != null && capture.inspectorDragDestination != null)

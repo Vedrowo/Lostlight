@@ -5,6 +5,7 @@ using UnityEngine;
 public class RunLogSampler : MonoBehaviour
 {
     PlayerMovement player;
+    PlayerHiding hiding;
     PlayerHealth playerHealth;
     FlashlightController flashlight;
     StalkerMove stalker;
@@ -50,12 +51,22 @@ public class RunLogSampler : MonoBehaviour
         }
         if (playerHealth != null) e = e.Int("p_health", playerHealth.CurrentHealth);
         if (flashlight != null) e = e.Bool("p_light", flashlight.IsOn).Num("p_battery", flashlight.BatteryPercent);
+        if (player != null && HidingSpotRegistry.All.Count > 0)
+        {
+            if (hiding == null) hiding = player.GetComponent<PlayerHiding>();
+            if (hiding != null) e = e.Bool("p_hidden", hiding.IsHidden);
+        }
+
+        if (RitualSite.Current != null)
+            e = e.Int("p_candles", RitualSite.Current.CarriedCount).Int("r_placed", RitualSite.Current.PlacedCount);
 
         if (stalker != null)
         {
             e = e.Vec("s_pos", stalker.transform.position)
                  .Num("s_yaw", stalker.transform.eulerAngles.y)
-                 .Str("s_mode", stalker.ModeName);
+                 .Str("s_mode", stalker.ModeName)
+                 .Str("s_behaviour", StalkerActionCatalogue.LogName(stalker.Mode))   // D34 mode
+                 .Str("s_move", StalkerActionCatalogue.LogName(stalker.CurrentAction));
             if (player != null)
                 e = e.Num("dist", Vector3.Distance(stalker.transform.position, player.transform.position));
         }

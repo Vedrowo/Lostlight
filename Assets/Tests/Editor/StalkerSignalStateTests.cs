@@ -65,6 +65,10 @@ public class StalkerSignalStateTests
                     caught = true;
                     state = GameState.Caught;
                     break;
+                case StalkerSignal.Exorcised:
+                    // Not in the old code: added in stage 4f (D32).
+                    state = GameState.StalkerExorcised;
+                    break;
             }
         }
     }

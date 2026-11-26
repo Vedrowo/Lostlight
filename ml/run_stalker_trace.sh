@@ -14,5 +14,5 @@ if [ "${2:-}" != "--no-build" ]; then
   "$UNITY" -batchmode -quit -projectPath "$PROJ" -executeMethod SimToolsMenu.BuildMainGameProbePlayer -logFile "$PROJ/trace_build.log" || true
   grep -q "Build ml/builds/MainGameProbe/MainGameProbe.exe: Succeeded" "$PROJ/trace_build.log" || { echo "BUILD FAILED"; grep -E "error CS|fatal|Aborting" "$PROJ/trace_build.log" | head; exit 1; }
 fi
-"$PROJ/ml/builds/MainGameProbe/MainGameProbe.exe" -batchmode -nographics -noRunLog -stalkerTrace "$OUT" -stalkerTraceScenario "${TRACE_SCENARIO:-default}" -logFile "$OUT.player.log"
+"$PROJ/ml/builds/MainGameProbe/MainGameProbe.exe" -batchmode -nographics -noRunLog -stalkerTrace "$OUT" -stalkerTraceScenario "${TRACE_SCENARIO:-default}" -ritualSeed 0 -logFile "$OUT.player.log"
 tail -1 "$OUT"; wc -l < "$OUT"

@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8267050376391044140}
   - component: {fileID: 2042028909005594896}
+  - component: {fileID: 7937658546425561493}
   m_Layer: 0
   m_Name: Tree03
   m_TagString: Untagged
@@ -248,3 +249,19 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 4198772533403145871, guid: a1a91b9815fdf264da6831a6a1890ab0, type: 3}
   m_PrefabInstance: {fileID: 7129308420750747700}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &7937658546425561493
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1993078034394477328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0231f28f7932424c8348e5e82e17545, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NavMeshComponents::UnityEngine.AI.NavMeshModifierVolume
+  m_Size: {x: 1.368, y: 6.0, z: 1.368}
+  m_Center: {x: 0.0, y: 2.0, z: 0.0}
+  m_Area: 1
+  m_AffectedAgents: ffffffff

@@ -13,6 +13,12 @@ public class StalkerPerception
         public float HeardRadius;
         public string HeardKind;
         public bool HeardThroughCover;
+        public HidingSpot SawHideIn;    // the player hid in this spot while being watched (this frame only)
+        public bool RevealedHidden;     // seen although hidden, because the Stalker is right next to them
+        // Known only while it sees the player (D34): whether they look at it, which way they face, their light.
+        public bool PlayerLooking;
+        public Vector3 PlayerFacing;
+        public bool LightOn;
     }
 
     // Noises older than this when the brain reads them are ignored (for example while dormant).
@@ -33,7 +39,7 @@ public class StalkerPerception
     {
         this.owner = owner;
         hearing = new NoiseHearing(
-            () => owner.transform.position + Vector3.up * owner.eyeHeight,
+            () => EyePosition(),
             () => owner.obstacleMask,
             () => owner.hearingSensitivity,
             NoiseSource.Player);
@@ -64,6 +70,91 @@ public class StalkerPerception
         return playerCached;
     }
 
+    // ---------- Sight on the player's body (D33) ----------
+
+    PlayerMovement bodyCached;
+    Transform bodyOwner;
+
+    // The two points sight looks at: the player's camera and torso (PlayerMovement.SightEyePoint and
+    // SightTorsoPoint). Without a PlayerMovement (tests), 0.7 m above and at the target's position.
+    void BodyPointsOf(Transform target, out Vector3 eye, out Vector3 torso)
+    {
+        if (target != bodyOwner)
+        {
+            bodyOwner = target;
+            bodyCached = target != null ? target.GetComponent<PlayerMovement>() : null;
+        }
+        if (bodyCached != null)
+        {
+            eye = bodyCached.SightEyePoint;
+            torso = bodyCached.SightTorsoPoint;
+        }
+        else
+        {
+            eye = target.position + Vector3.up * 0.7f;
+            torso = target.position;
+        }
+    }
+
+    // Which part of its view a point at this horizontal angle off its facing, and this distance, is in (D35).
+    // Central: seen. Peripheral: seen only while the player moves. None: not seen (too far, or behind it).
+    public enum ViewZone { None, Central, Peripheral }
+    public static ViewZone ViewZoneOf(float angle, float distance, float centralAngle, float centralRange, float peripheralAngle, float peripheralRange)
+    {
+        if (angle <= centralAngle * 0.5f && distance <= centralRange) return ViewZone.Central;
+        if (angle <= peripheralAngle * 0.5f && distance <= peripheralRange) return ViewZone.Peripheral;
+        return ViewZone.None;
+    }
+
+    // Angle between two directions seen from above (height ignored), in degrees.
+    public static float FlatAngle(Vector3 a, Vector3 b)
+    {
+        a.y = 0f; b.y = 0f;
+        if (a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f) return 0f;
+        return Vector3.Angle(a, b);
+    }
+
+    // Seen when the line from the Stalker's eye to either body point is clear of obstacles.
+    public static bool BodyVisible(Vector3 from, Vector3 bodyEye, Vector3 bodyTorso, LayerMask obstacles)
+    {
+        return Clear(from, bodyEye, obstacles) || Clear(from, bodyTorso, obstacles);
+    }
+
+    static bool Clear(Vector3 from, Vector3 to, LayerMask obstacles)
+    {
+        Vector3 d = to - from;
+        float dist = d.magnitude;
+        if (dist < 0.001f) return true;
+        return !Physics.Raycast(from, d / dist, dist, obstacles);
+    }
+
+    // The player's hiding state (concealment, a sight rule), looked up once per player object.
+    PlayerHiding hidingCached;
+    Transform hidingOwner;
+    PlayerHiding HidingOf(Transform target)
+    {
+        if (target != hidingOwner)
+        {
+            hidingOwner = target;
+            hidingCached = target != null ? target.GetComponent<PlayerHiding>() : null;
+        }
+        return hidingCached;
+    }
+
+    // The Stalker's eye under low ceilings (tunnels): eyeHeight above its feet, but never higher than just
+    // under a ceiling above it. In the open nothing is above, so this is base + eyeHeight.
+    const float CeilingProbeStart = 0.2f;
+    const float CeilingMargin = 0.3f;
+    public Vector3 LookPoint(Vector3 basePosition)
+    {
+        float h = owner.EyeHeightWorld;
+        Vector3 start = basePosition + Vector3.up * CeilingProbeStart;
+        if (Physics.Raycast(start, Vector3.up, out RaycastHit hit, h, owner.obstacleMask, QueryTriggerInteraction.Ignore))
+            h = Mathf.Min(h, Mathf.Max(CeilingProbeStart, CeilingProbeStart + hit.distance - CeilingMargin));
+        return basePosition + Vector3.up * h;
+    }
+    public Vector3 EyePosition() => LookPoint(owner.transform.position);
+
     public float DistanceTo(Transform target) => Vector3.Distance(owner.transform.position, target.position);
 
     // Sight (cone + line of sight) and hearing (noise events, D22).
@@ -73,16 +164,58 @@ public class StalkerPerception
         Transform self = owner.transform;
         p.Distance = Vector3.Distance(self.position, target.position);
 
-        if (p.Distance <= owner.detectionRadius)
+        if (p.Distance <= Mathf.Max(owner.sightRange, owner.peripheralSightRange))
         {
-            Vector3 eyePos = self.position + Vector3.up * owner.eyeHeight;
-            Vector3 dir = (target.position + Vector3.up * owner.eyeHeight - eyePos).normalized;
-            float angle = Vector3.Angle(self.forward, dir);
+            // Since D33 the Stalker looks at the player's body (camera and torso points), not at a point
+            // eyeHeight above them, so rocks, logs and ridges give cover.
+            // Since D35: a central cone seen far; a wide peripheral view, nearer, that only notices movement;
+            // only behind it is blind.
+            Vector3 eyePos = EyePosition();
+            BodyPointsOf(target, out Vector3 bodyEye, out Vector3 bodyTorso);
+            float angle = FlatAngle(self.forward, bodyEye - self.position);
+            Vector3 v = TargetVelocity(target);
+            float flatSpeed = new Vector2(v.x, v.z).magnitude;
 
-            if (angle < owner.fieldOfViewAngle / 2f)
+            var zone = ViewZoneOf(angle, p.Distance, owner.fieldOfViewAngle, owner.sightRange, owner.peripheralViewAngle, owner.peripheralSightRange);
+            bool noticeable = zone == ViewZone.Central || (zone == ViewZone.Peripheral && flatSpeed > owner.peripheralMotionSpeed);
+            if (noticeable)
             {
-                if (!Physics.Raycast(eyePos, dir, p.Distance, owner.obstacleMask))
+                if (BodyVisible(eyePos, bodyEye, bodyTorso, owner.obstacleMask))
                     p.CanSee = true;
+            }
+        }
+
+        if (p.CanSee)
+        {
+            var gaze = ObservePlayerGaze(target, p.Distance);
+            p.PlayerLooking = gaze.FacingStalker && gaze.CanSeeStalker;
+            p.PlayerFacing = PlayerViewForward(target);
+            if (flashlightCached == null) flashlightCached = Object.FindAnyObjectByType<FlashlightController>();
+            p.LightOn = flashlightCached != null && flashlightCached.IsOn;
+        }
+
+        // Hiding (stage 4e, D24/D31) is a sight rule, like walls: a hidden player cannot be seen. If the
+        // Stalker was watching as they hid, it knows the spot. Right next to them, or standing at their
+        // spot (checking it), it sees them anyway.
+        var hiding = HidingOf(target);
+        if (hiding != null && hiding.IsHidden && hiding.CurrentSpot != null)
+        {
+            if (p.CanSee && LastPercept.CanSee && !LastPercept.RevealedHidden)
+                p.SawHideIn = hiding.CurrentSpot;
+            p.CanSee = false;
+
+            Vector3 flat = target.position - self.position;
+            flat.y = 0f;
+            bool close = flat.magnitude <= owner.hiddenRevealDistance
+                         || hiding.CurrentSpot.FlatDistance(self.position) <= 1f;
+            if (close)
+            {
+                BodyPointsOf(target, out Vector3 bodyEye, out Vector3 bodyTorso);
+                if (BodyVisible(EyePosition(), bodyEye, bodyTorso, owner.obstacleMask))
+                {
+                    p.CanSee = true;
+                    p.RevealedHidden = true;
+                }
             }
         }
 
@@ -123,12 +256,26 @@ public class StalkerPerception
         }
     }
 
-    // Is the player looking at the Stalker with a clear line of sight? Used for dormant activation.
+    FlashlightController flashlightCached;
+
+    // The player's view: their camera (PlayerMovement.cameraTransform), not Camera.main, so the debug
+    // camera does not change it.
+    Transform PlayerViewTransform(Transform playerTransform)
+    {
+        BodyPointsOf(playerTransform, out _, out _);   // caches the PlayerMovement
+        if (bodyCached != null && bodyCached.cameraTransform != null) return bodyCached.cameraTransform;
+        return Camera.main != null ? Camera.main.transform : playerTransform;
+    }
+
+    public Vector3 PlayerViewForward(Transform playerTransform) => PlayerViewTransform(playerTransform).forward;
+
+    // Is the player looking at the Stalker with a clear line of sight? Since D34 used by Passive mode
+    // (only while the Stalker sees the player), formerly for dormant activation.
     public PlayerGaze ObservePlayerGaze(Transform playerTransform, float playerDist)
     {
-        Transform cam = Camera.main != null ? Camera.main.transform : playerTransform;
+        Transform cam = PlayerViewTransform(playerTransform);
         Vector3 camPos = cam.position;
-        Vector3 stalkerCenter = owner.transform.position + Vector3.up * owner.eyeHeight;
+        Vector3 stalkerCenter = EyePosition();
         Vector3 dirToStalker = stalkerCenter - camPos;
         float distToStalker = dirToStalker.magnitude;
         Vector3 dirNorm = dirToStalker.normalized;
@@ -155,15 +302,22 @@ public class StalkerPerception
         Light flashlight = owner.flashlightSpotlight;
         if (!flashlight.enabled) return false;
 
+        // Since D38 the beam counts on its head (eye point) or its chest, so it can be blinded up close too.
         Vector3 lightOrigin = flashlight.transform.position;
-        Vector3 stalkerTarget = owner.transform.position + Vector3.up * owner.eyeHeight;
-        Vector3 directionToStalker = (stalkerTarget - lightOrigin).normalized;
-        float distance = Vector3.Distance(lightOrigin, stalkerTarget);
-        float angleToStalker = Vector3.Angle(flashlight.transform.forward, directionToStalker);
+        Vector3 head = EyePosition();
+        Vector3 chest = owner.transform.position + Vector3.up * (owner.EyeHeightWorld * 0.55f);
+        return BeamOn(lightOrigin, flashlight.transform.forward, flashlight.spotAngle, owner.stunMaxDistance, head, owner.obstacleMask)
+            || BeamOn(lightOrigin, flashlight.transform.forward, flashlight.spotAngle, owner.stunMaxDistance, chest, owner.obstacleMask);
+    }
 
-        if (angleToStalker < flashlight.spotAngle / 2f && distance <= owner.stunMaxDistance)
-            return !Physics.Raycast(lightOrigin, directionToStalker, distance, owner.obstacleMask);
-        return false;
+    // Is a point inside a light cone (full spot angle) within range, with nothing in between?
+    public static bool BeamOn(Vector3 origin, Vector3 forward, float spotAngle, float maxDistance, Vector3 point, LayerMask obstacles)
+    {
+        Vector3 d = point - origin;
+        float distance = d.magnitude;
+        if (distance < 0.001f || distance > maxDistance) return distance < 0.001f;
+        if (Vector3.Angle(forward, d) >= spotAngle * 0.5f) return false;
+        return !Physics.Raycast(origin, d / distance, distance, obstacles);
     }
 
     // The target's velocity, for leading it during a chase.

@@ -44,6 +44,197 @@ public static class ZoneTools
         EditorSceneManager.MarkSceneDirty(go.scene);
     }
 
+    // ---------- Suggested layout for MainGame 1 ----------
+
+    // A first zone layout for MainGame 1 (2026-11-23), worked out from where the landmarks, patrol points,
+    // tunnels and hiding spots are. Four rows from south to north, edges touching, no overlaps. It is a
+    // starting point: move, resize and rename the zones to fit the map, then run Check Zones.
+    // (id, display name, tags, centre x, centre z, size x, size z)
+    static readonly (string id, string name, ZoneTags tags, float x, float z, float sx, float sz)[] SuggestedMainGame1 =
+    {
+        // South row, z -440 to -300
+        ("camp",            "Camp",               ZoneTags.Camp,                    85f, -370f, 130f, 140f),
+        ("south_woods",     "South Woods",        ZoneTags.Forest,                 185f, -370f,  70f, 140f),
+        ("camp_tunnel",     "Camp Tunnel",        ZoneTags.Path,                   255f, -370f,  70f, 140f),
+        ("ritual_site",     "Ritual Site",        ZoneTags.Ritual | ZoneTags.Open, 360f, -370f, 140f, 140f),
+        // Middle row, z -300 to -150
+        ("west_tunnel",     "West Tunnel",        ZoneTags.Path,                    90f, -225f, 140f, 150f),
+        ("central_woods",   "Central Woods",      ZoneTags.Forest,                 220f, -225f, 120f, 150f),
+        ("east_woods",      "East Woods",         ZoneTags.Forest,                 355f, -225f, 150f, 150f),
+        // North-middle row, z -150 to -40 (the north-west zone runs on to z 60)
+        ("north_west",      "North West",         ZoneTags.Forest,                  90f,  -45f, 140f, 210f),
+        ("north_central",   "North Central",      ZoneTags.Forest,                 220f,  -95f, 120f, 110f),
+        ("north_east",      "North East",         ZoneTags.Forest,                 355f,  -95f, 150f, 110f),
+        // North row, z -40 to 90
+        ("stalker_den",     "Stalker's Den",      ZoneTags.Lair,                   220f,   25f, 120f, 130f),
+        ("truck",           "Truck",              ZoneTags.Open | ZoneTags.Edge,   355f,   10f, 150f, 100f),
+    };
+
+    [MenuItem("Lostlight/Map/Create Suggested Zones (MainGame 1)")]
+    public static void CreateSuggestedZones()
+    {
+        if (Object.FindObjectsByType<Zone>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length > 0)
+        {
+            Debug.LogWarning("[Zones] The scene already has zones; the suggested layout is only created in a scene without any. Delete them first if you want it.");
+            return;
+        }
+
+        var parent = GameObject.Find("Zones");
+        if (parent == null)
+        {
+            parent = new GameObject("Zones");
+            Undo.RegisterCreatedObjectUndo(parent, "Create Zones parent");
+        }
+
+        int n = 0;
+        foreach (var s in SuggestedMainGame1)
+        {
+            // Put the box on the ground so its gizmo is easy to see; the height does not matter for zones.
+            Vector3 pos = new Vector3(s.x, 30f, s.z);
+            if (Physics.Raycast(new Vector3(s.x, 600f, s.z), Vector3.down, out RaycastHit hit, 1200f, ~0, QueryTriggerInteraction.Ignore))
+                pos.y = hit.point.y;
+
+            var go = new GameObject("Zone_" + s.id);
+            Undo.RegisterCreatedObjectUndo(go, "Create Suggested Zones");
+            go.transform.SetParent(parent.transform, true);
+            go.transform.position = pos;
+            go.transform.localScale = new Vector3(s.sx, 80f, s.sz);
+            var zone = go.AddComponent<Zone>();
+            zone.zoneId = s.id;
+            zone.displayName = s.name;
+            zone.tags = s.tags;
+            zone.gizmoColor = Color.HSVToRGB((++n * 0.137f) % 1f, 0.75f, 1f);
+        }
+
+        Selection.activeGameObject = parent;
+        EditorSceneManager.MarkSceneDirty(parent.scene);
+        Debug.Log($"[Zones] Created {n} suggested zones under 'Zones'. Adjust them to the map, then run Lostlight > Map > Check Zones.");
+    }
+
+    // ---------- Suggested patrol points for MainGame 1 ----------
+
+    // Extra patrol points so each suggested zone has 2 to 3 (2026-11-23). Chosen from the landmarks,
+    // tunnel entrances and hiding bushes; positions are approximate (x, z) and are snapped to the
+    // Stalker's NavMesh. (zone it is meant for, x, z)
+    static readonly (string zone, float x, float z)[] SuggestedPatrolMainGame1 =
+    {
+        ("camp",           50f, -405f),
+        ("south_woods",   190f, -410f),
+        ("camp_tunnel",   230f, -320f),
+        ("ritual_site",   380f, -400f),
+        ("ritual_site",   335f, -345f),
+        ("west_tunnel",    70f, -270f),
+        ("west_tunnel",    65f, -170f),
+        ("central_woods", 205f, -178f),
+        ("central_woods", 245f, -210f),
+        ("central_woods", 185f, -260f),
+        ("east_woods",    380f, -270f),
+        ("east_woods",    395f, -185f),
+        ("north_west",     60f,   10f),
+        ("north_central", 245f, -120f),
+        ("stalker_den",   205f,    0f),
+        ("stalker_den",   250f,   10f),
+        ("truck",         350f,    5f),
+        ("truck",         410f,   30f),
+    };
+
+    const float SuggestedPointSnapRange = 10f;   // how far a point may move to reach the Stalker NavMesh
+    const float SuggestedPointMinSpacing = 15f;  // skip a point this close to an existing one
+
+    // Adds the suggested patrol points under the "Points" object and appends them to the Stalker's
+    // patrolPoints list. Points already covered by an existing one, off the Stalker NavMesh or not reachable
+    // from the Stalker are skipped and reported, so running it twice adds nothing new. Undo reverts it.
+    [MenuItem("Lostlight/Map/Create Suggested Patrol Points (MainGame 1)")]
+    public static void CreateSuggestedPatrolPoints()
+    {
+        var stalker = Object.FindAnyObjectByType<StalkerMove>();
+        if (stalker == null) { Debug.LogWarning("[Patrol] No StalkerMove in the open scene."); return; }
+        var agent = stalker.GetComponent<NavMeshAgent>();
+        var filter = new NavMeshQueryFilter { agentTypeID = agent != null ? agent.agentTypeID : 0, areaMask = NavMesh.AllAreas };
+        bool haveStart = NavMesh.SamplePosition(stalker.transform.position, out NavMeshHit startHit, 3f, filter);
+
+        var parent = GameObject.Find("Points");
+        if (parent == null)
+        {
+            parent = new GameObject("Points");
+            Undo.RegisterCreatedObjectUndo(parent, "Create Points parent");
+        }
+
+        var list = new List<Transform>();
+        if (stalker.patrolPoints != null) foreach (var p in stalker.patrolPoints) if (p != null) list.Add(p);
+
+        // Continue the existing "PointN" numbering.
+        int next = 1;
+        foreach (Transform child in parent.transform)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(child.name, @"^Point(\d+)");
+            if (m.Success) next = Mathf.Max(next, int.Parse(m.Groups[1].Value) + 1);
+        }
+
+        var zones = Object.FindObjectsByType<Zone>(FindObjectsSortMode.None);
+        var report = new StringBuilder("[Patrol] Suggested patrol points\n");
+        var path = new NavMeshPath();
+        int added = 0;
+        foreach (var s in SuggestedPatrolMainGame1)
+        {
+            string label = $"{s.zone} ({s.x:0}, {s.z:0})";
+            if (!TryGroundAt(s.x, s.z, out Vector3 ground)) { report.AppendLine($"  SKIPPED {label}: no ground found."); continue; }
+            if (!NavMesh.SamplePosition(ground, out NavMeshHit hit, SuggestedPointSnapRange, filter))
+            { report.AppendLine($"  SKIPPED {label}: no Stalker NavMesh within {SuggestedPointSnapRange:0} m."); continue; }
+            if (haveStart && (!NavMesh.CalculatePath(startHit.position, hit.position, filter, path) || path.status != NavMeshPathStatus.PathComplete))
+            { report.AppendLine($"  SKIPPED {label}: not reachable from the Stalker."); continue; }
+
+            Transform near = null;
+            foreach (var p in list)
+                if (Vector2.Distance(new Vector2(p.position.x, p.position.z), new Vector2(hit.position.x, hit.position.z)) < SuggestedPointMinSpacing) { near = p; break; }
+            if (near != null) { report.AppendLine($"  SKIPPED {label}: '{near.name}' is already within {SuggestedPointMinSpacing:0} m."); continue; }
+
+            var go = new GameObject("Point" + next++);
+            Undo.RegisterCreatedObjectUndo(go, "Create Suggested Patrol Points");
+            go.transform.SetParent(parent.transform, true);
+            go.transform.position = hit.position;
+            list.Add(go.transform);
+            added++;
+
+            var zone = ZoneRegistry.ZoneAt(hit.position, zones);
+            string inZone = zone != null ? zone.Id : "no zone";
+            string moved = Vector2.Distance(new Vector2(s.x, s.z), new Vector2(hit.position.x, hit.position.z)) > 1f ? $", moved to ({hit.position.x:0}, {hit.position.z:0})" : "";
+            report.AppendLine($"  ADDED '{go.name}' for {label}{moved}, in {inZone}.");
+        }
+
+        if (added > 0)
+        {
+            Undo.RecordObject(stalker, "Create Suggested Patrol Points");
+            stalker.patrolPoints = list.ToArray();
+            PrefabUtility.RecordPrefabInstancePropertyModifications(stalker);
+            EditorSceneManager.MarkSceneDirty(stalker.gameObject.scene);
+        }
+        report.AppendLine($"Added {added} point(s); the Stalker now has {list.Count}. Check them in the Scene view, then run Check Zones and Check Navigation.");
+        Debug.Log(report.ToString());
+        Selection.activeGameObject = parent;
+    }
+
+    // The walkable surface at (x, z): the highest terrain hit (so trees and bushes are ignored and the
+    // tunnel floor terrain under the map is not used), else the highest solid hit.
+    static bool TryGroundAt(float x, float z, out Vector3 ground)
+    {
+        ground = default;
+        var hits = Physics.RaycastAll(new Vector3(x, 600f, z), Vector3.down, 1200f, ~0, QueryTriggerInteraction.Ignore);
+        bool found = false, foundTerrain = false;
+        foreach (var h in hits)
+        {
+            bool isTerrain = h.collider is TerrainCollider;
+            if (foundTerrain && !isTerrain) continue;
+            if (!found || (isTerrain && !foundTerrain) || h.point.y > ground.y)
+            {
+                ground = h.point;
+                found = true;
+                foundTerrain |= isTerrain;
+            }
+        }
+        return found;
+    }
+
     // ---------- Check ----------
 
     [MenuItem("Lostlight/Map/Check Zones")]
@@ -131,7 +322,7 @@ public static class ZoneTools
                 else perZone[z]++;
             }
             foreach (var kv in perZone.Where(kv => kv.Value == 0))
-            { problems++; report.AppendLine($"  PROBLEM: zone '{kv.Key.Id}' has no patrol point."); }
+            report.AppendLine($"  NOTE: zone '{kv.Key.Id}' has no patrol point; the Stalker patrols it through random reachable spots (stage 4g).");
         }
 
         report.AppendLine(problems == 0 ? "RESULT: OK" : $"RESULT: {problems} problem(s)");

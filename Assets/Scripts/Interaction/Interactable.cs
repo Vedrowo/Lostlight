@@ -38,8 +38,9 @@ public abstract class Interactable : MonoBehaviour
             promptUI.SetActive(focused);
     }
 
-    // In range and roughly in view; returns the view angle for ranking.
-    public bool IsInReach(Vector3 playerBody, Vector3 cameraPosition, Vector3 cameraForward, out float angle)
+    // In range and roughly in view; returns the view angle for ranking. Large objects (the ritual
+    // circle) override it to accept looking at any part of them.
+    public virtual bool IsInReach(Vector3 playerBody, Vector3 cameraPosition, Vector3 cameraForward, out float angle)
     {
         angle = 180f;
         float distance = Vector3.Distance(playerBody, transform.position);

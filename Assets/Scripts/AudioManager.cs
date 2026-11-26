@@ -38,6 +38,10 @@ public class AudioManager : MonoBehaviour
             case GameState.Dragging:
                 newAmbience = draggingAmbience;
                 break;
+            case GameState.StalkerExorcised:
+                // Calm again after the ritual (placeholder until it has its own sound).
+                newAmbience = explorationAmbience;
+                break;
         }
 
         // Fade out everything EXCEPT the one we want to play

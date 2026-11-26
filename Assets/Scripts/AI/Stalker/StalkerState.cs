@@ -2,7 +2,7 @@ using UnityEngine;
 
 // State-management layer: the Stalker's modes and every transition between them.
 // - Owns the mode flags (chasing, searching, stunned, attacking) and the timers that gate them.
-// - Applies the fixed game rules that run before any brain: dormant activation and the flashlight stun.
+// - Applies the fixed game rules that run before any brain: the flashlight stun and the exorcism.
 // - Is the only place that raises StalkerSignal (GameManager turns those into GameState) and logs
 //   transitions to the run log.
 // The "activated" flag stays a serialized field on StalkerMove because the scene and EscapeCar use it.
@@ -17,6 +17,15 @@ public class StalkerState
     public bool IsSearching;
     public bool IsStunned;
     public bool IsAttacking;
+    public bool IsExorcised;   // stage 4f (D32): the ritual removed it; nothing runs any more
+    public bool IsStalking;    // Passive mode (D34): following and watching the player from cover
+    public float StalkStartTime;
+    public float StalkPatience;
+
+    // Mode and current move (D34). Set by the brain through SetAction; the rules above (stun, exorcism)
+    // clear the move.
+    public StalkerMode Mode { get; private set; } = StalkerMode.Neutral;
+    public StalkerActionKind CurrentAction { get; private set; } = StalkerActionKind.None;
 
     public float ActivationTime;
     public float LastAttackTime;
@@ -33,13 +42,13 @@ public class StalkerState
 
     public void Bind(StalkerActions actions) => this.actions = actions;
 
-    public bool IsDormant => !owner.activated && owner.requireActivation;
 
     public string ModeName
     {
         get
         {
-            if (IsDormant) return "dormant";
+            if (IsExorcised) return "exorcised";
+            if (IsStalking && !IsStunned) return "stalking";
             if (IsStunned) return "stunned";
             if (IsAttacking) return "attacking";
             if (IsChasing && memory.CurrentTarget != null) return "chasing";
@@ -48,77 +57,94 @@ public class StalkerState
         }
     }
 
-    // ---------- Activation (dormant -> active) ----------
+    // ---------- Modes and moves (D34) ----------
 
-    // The Stalker wakes when the player comes close, or looks at it and then looks away.
-    public void UpdateActivation(Transform player)
+    // The brain reports the mode and the move it is carrying out. A move outside the mode is refused.
+    // Changes are logged as stalker.mode and stalker.move.
+    public bool SetAction(StalkerMode mode, StalkerActionKind action)
     {
-        if (owner.activated || !owner.requireActivation || player == null) return;
-
-        float playerDist = perception.DistanceTo(player);
-
-        if (playerDist <= owner.activationProximity)
+        if (!StalkerActionCatalogue.IsAllowed(mode, action))
         {
-            Activate();
+            Debug.LogWarning($"[Stalker] Move {action} is not allowed in mode {mode}.");
+            return false;
         }
-        else if (owner.autoActivateByPlayerSight)
+        if (mode != Mode)
         {
-            var gaze = perception.ObservePlayerGaze(player, playerDist);
-
-            if (gaze.CanSeeStalker)
-            {
-                memory.PlayerSeeTimer += Time.deltaTime;
-                memory.PlayerLookAwayTimer = 0f;
-                if (memory.PlayerSeeTimer >= owner.requiredSightTime)
-                {
-                    memory.HasBeenSeenByPlayer = true;
-                }
-            }
-            else
-            {
-                memory.PlayerSeeTimer = 0f;
-
-                if (memory.HasBeenSeenByPlayer)
-                {
-                    bool walkedOutOfRange = playerDist > owner.activationMaxDistance;
-                    bool lookedAway = !gaze.FacingStalker;
-
-                    if (walkedOutOfRange || lookedAway)
-                    {
-                        memory.PlayerLookAwayTimer += Time.deltaTime;
-                        if (memory.PlayerLookAwayTimer >= owner.requiredLookAwayTime)
-                        {
-                            Activate();
-                        }
-                    }
-                    else
-                    {
-                        memory.PlayerLookAwayTimer = 0f;
-                    }
-                }
-            }
+            RunLog.Event("stalker.mode")
+                .Str("from", StalkerActionCatalogue.LogName(Mode))
+                .Str("to", StalkerActionCatalogue.LogName(mode))
+                .Vec("s_pos", owner.transform.position)
+                .Send();
+            Mode = mode;
         }
+        if (action != CurrentAction)
+        {
+            RunLog.Event("stalker.move")
+                .Str("mode", StalkerActionCatalogue.LogName(mode))
+                .Str("from", StalkerActionCatalogue.LogName(CurrentAction))
+                .Str("to", StalkerActionCatalogue.LogName(action))
+                .Send();
+            CurrentAction = action;
+        }
+        return true;
     }
 
-    public void Activate()
-    {
-        Transform player = perception.Player;
-        RunLog.Event("stalker.activated")
-            .Vec("s_pos", owner.transform.position)
-            .Num("dist", player != null ? perception.DistanceTo(player) : -1f)
-            .Send();
+    // ---------- Start (D34, step M2: no dormancy) ----------
 
+    // The Stalker is active from the start of the run, in Neutral. Called once from StalkerMove.Start.
+    // (Until M2 it was dormant until the player came close or looked at it and then looked away.)
+    public void StartActive()
+    {
+        if (owner.activated && ActivationTime > 0f) return;
+        RunLog.Event("stalker.activated")
+            .Str("reason", "start")
+            .Vec("s_pos", owner.transform.position)
+            .Send();
         owner.activated = true;
         ActivationTime = Time.time;
-        memory.HasBeenSeenByPlayer = true;
+        actions.OnStartActive();
+    }
 
-        actions.OnActivated();
+    // ---------- Stalking (Passive mode, D34) ----------
+
+    // Start stalking. No signal: the player gets no direct sign of Passive mode (D34).
+    public void EnterStalk(string reason)
+    {
+        if (IsStalking) return;
+        RunLog.Event("stalker.stalk_start").Str("reason", reason).Vec("s_pos", owner.transform.position).Send();
+        IsStalking = true;
+        IsChasing = false;
+        IsSearching = false;
+        StalkStartTime = Time.time;
+        StalkPatience = Random.Range(owner.stalkPatienceMin, owner.stalkPatienceMax);
+    }
+
+    public void EndStalk(string reason)
+    {
+        if (!IsStalking) return;
+        RunLog.Event("stalker.stalk_end").Str("reason", reason).Vec("s_pos", owner.transform.position).Send();
+        IsStalking = false;
+    }
+
+    // Active to Passive (not after a stun): the hunt ends, so GameManager restores the state from before it.
+    public void HuntToStalk(string reason)
+    {
+        if (IsChasing || IsSearching)
+        {
+            RunLog.Event("stalker.hunt_to_stalk").Str("reason", reason).Vec("s_pos", owner.transform.position).Send();
+            owner.RaiseSignal(StalkerSignal.SearchEnded);
+        }
+        IsChasing = false;
+        IsSearching = false;
+        memory.CurrentTarget = null;
+        EnterStalk(reason);
     }
 
     // ---------- Chase and search ----------
 
     public void EnterChase(Transform target, StalkerPerception.PlayerPercept percept)
     {
+        if (IsStalking) EndStalk("strike");
         if (!IsChasing)
         {
             Debug.Log("Stalker spotted the player and screamed!");
@@ -176,6 +202,8 @@ public class StalkerState
         IsChasing = false;
         IsSearching = false;
         memory.CurrentTarget = null;
+        memory.SuspectedSpot = null;            // spots seen used stay remembered (D24)
+        memory.CheckedRememberedSpots = false;
         actions.ClearPath();
     }
 
@@ -198,16 +226,54 @@ public class StalkerState
         IsChasing = false;
         IsSearching = false;
         IsAttacking = false;
+        IsStalking = false;
         memory.CurrentTarget = null;
-        memory.HasBeenSeenByPlayer = false;
-        memory.PlayerSeeTimer = 0f;
-        memory.PlayerLookAwayTimer = 0f;
+        memory.SuspectedSpot = null;
+        memory.CheckedRememberedSpots = false;
         owner.killOnAttack = true;
 
         actions.SetPatrolAnimation();
 
         RunLog.Event("stalker.returned_to_patrol").Vec("s_pos", worldPosition).Send();
         Debug.Log($"Stalker '{owner.gameObject.name}' returned to patrol at {worldPosition}");
+    }
+
+    // ---------- Exorcism (stage 4f, D32: a game rule applied from outside, not a brain decision) ----------
+
+    // Called by RitualSite when the last candle is placed: the Stalker stops where it is, for good.
+    // GameManager turns the signal into GameState.StalkerExorcised.
+    public void Exorcise()
+    {
+        if (IsExorcised) return;
+        RunLog.Event("stalker.exorcised")
+            .Str("was", ModeName)
+            .Vec("s_pos", owner.transform.position)
+            .Send();
+
+        IsExorcised = true;
+        SetAction(Mode, StalkerActionKind.None);
+        actions.StopRoutines();
+        IsChasing = false;
+        IsSearching = false;
+        IsAttacking = false;
+        IsStunned = false;
+        IsStalking = false;
+        memory.CurrentTarget = null;
+        memory.SuspectedSpot = null;
+        memory.ForgetSighting();
+        owner.killOnAttack = false;
+        perception.StopListening();
+        actions.OnStunned();   // stops the agent and plays the stun reaction
+
+        owner.RaiseSignal(StalkerSignal.Exorcised);
+    }
+
+    // Moves the exorcised Stalker into the circle (the ritual's "teleport").
+    public void PlaceForExorcism(Vector3 worldPosition)
+    {
+        if (!IsExorcised) return;
+        actions.WarpTo(worldPosition);
+        actions.OnStunned();
     }
 
     // ---------- Flashlight stun (a reflex, not a brain decision) ----------
@@ -251,6 +317,7 @@ public class StalkerState
 
         IsStunned = true;
         stunEndTime = Time.time + owner.stunDuration;
+        SetAction(Mode, StalkerActionKind.None);
 
         // Stops the attack and the activation prompt coroutines (existing behaviour).
         actions.StopRoutines();
@@ -258,6 +325,7 @@ public class StalkerState
         IsChasing = false;
         IsSearching = false;
         IsAttacking = false;
+        IsStalking = false;
         memory.CurrentTarget = null;
         memory.ForgetSighting();
 
@@ -278,6 +346,12 @@ public class StalkerState
         actions.ResumeMovement();
 
         LastAttackTime = Time.time + 1.5f;
+
+        // D34: after a stun it stalks the player (who just lit it up nearby) instead of patrolling.
+        // It counts as a fresh sighting at the last known position, so Passive does not give up at once.
+        memory.LastSeenTime = Time.time;
+        IsStalking = false;
+        EnterStalk("stun");
 
         actions.OnStunRecoveredAnimation();
 

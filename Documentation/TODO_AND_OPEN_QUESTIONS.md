@@ -4,11 +4,15 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 ## Waiting on the owner
 
+0. **Stalker size (D38):** scale the Stalker object in `MainGame 1` to the size wanted (try about 0.65 in Play mode first). Then set Project Settings > Navigation > Agents > `Stalker` to height 3.5 times that scale and radius 0.8 times it, re-bake the Stalker surface, and run Check Navigation.
+
+0. **Stalker modes** (D34, before stage 5): agreed; built in steps M1 to M4 ([STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md)), the owner play-tests between steps.
+
+0. **Rocks as cover (D33):** set the layer of `SM_Rocks_03` (79, -357), `SM_Rocks_07` (79, -375) and `SM_Rocks_03 (2)` (359, -170) in `MainGame 1` to VisionObstacle (they are on Default, so they block nothing). New rocks need VisionObstacle too; the rock prefabs default to Default. Then play-test hiding behind rocks.
+
 1. **Map remake in progress** (owner, 2026-11-17); debug flight added for testing it. Zones come after the new map. Note: in the remade map the player's spawn at the origin currently ends up below the ground surface (seen in a headless run); expected to be resolved by the remake.
-   - Then **place zones** (step 4d; instructions in [STAGE4_PLAN.md](STAGE4_PLAN.md), "Unity setup for step 4d"), run `Lostlight > Map > Check Zones` until OK, save. Then approve 4e (hiding spots). Steps 4b and 4c were accepted on 2026-11-15 (noise radii raised, D29).
    - **Stalker body risk (watch in play):** while the player's controller is disabled (journal open, cutscenes, death), a charging Stalker can shove the player through sloped terrain. Seen once in a trace before the re-bake, not since. Possible fixes: stop the Stalker short of the player, or keep the controller active while the journal is open. Owner to decide if it shows up in play.
    - Pre-existing: during the capture cutscene's drag the player's body sinks below the terrain before the teleport (seen in traces with and without the body). Hidden by the black screen; not investigated.
-   - What the ritual items are in the story (D25; placeholders until decided).
 2. **Decide on the preserved behaviour quirks** in [CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md): keep, or fix (each fix changes gameplay and belongs in its own small change):
    - GameState quirks around `ChaseLost` and the remembered previous state (found in stage 1).
    - Resolved by D18: the chase can now be lost. Still open: with hearing at 50 m regardless of noise and chase speed 27 m/s, escaping is very hard in practice. Tuning is the owner's call; noise-based hearing is planned for stage 4.

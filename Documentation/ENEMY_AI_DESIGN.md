@@ -14,7 +14,7 @@ Status: the layer structure, swappable brain and decision granularity are **DECI
 | **Brain** | `IStalkerBrain.Think(player)`, called every frame while active; `ScriptedStalkerBrain` is the original logic | Decision every ~1 s choosing action type plus target zone (D12); RL brain (stage 7). The interface will change then. |
 | **Actions** | `StalkerActions`: chase, search, patrol, attack, presentation | Actions for the new action set below (stages 4 and 7) |
 
-Dormancy, activation and the flashlight stun are rules in `StalkerState` that run before any brain, so a learned brain cannot bypass them.
+The flashlight stun and the exorcism are rules in `StalkerState` that run before any brain, so a learned brain cannot bypass them. Dormancy and activation were removed in D34 (step M2): the Stalker is active from the start. Modes and moves: [STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md).
 
 ### Brains
 
@@ -64,4 +64,4 @@ Simple running statistics in memory, such as which hiding spots and zones the pl
 
 - Flashlight: is the Stalker only stunned by it, or does it also avoid lit areas?
 - Whether daylight restricts the Stalker to passive behaviour.
-- Whether the dormant-until-seen activation and the scripted first catch stay in the real game (proposal: yes, bypassed in training).
+- Whether the scripted first catch stays in the real game (proposal: yes, bypassed in training). The dormant-until-seen activation was removed (D34).

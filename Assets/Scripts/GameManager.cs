@@ -10,7 +10,8 @@ public enum GameState
     Blackout,
     GettingUp,
     EscapeSequence,
-    Escaped
+    Escaped,
+    StalkerExorcised   // stage 4f (D32): the ritual removed the Stalker; the truck is unlocked
 }
 
 public class GameManager : MonoBehaviour
@@ -88,6 +89,10 @@ public class GameManager : MonoBehaviour
                 hasBeenCaught = true;
                 SetState(GameState.Caught);
                 break;
+
+            case StalkerSignal.Exorcised:
+                SetState(GameState.StalkerExorcised);
+                break;
         }
     }
 
@@ -155,6 +160,7 @@ public class GameManager : MonoBehaviour
 
                 case GameState.EscapeSequence:
                 case GameState.Escaped:
+                case GameState.StalkerExorcised:
                     break;
             }
         }
@@ -163,7 +169,8 @@ public class GameManager : MonoBehaviour
         (newState == GameState.Exploration ||
         newState == GameState.Chased ||
         newState == GameState.EscapeSequence ||
-        newState == GameState.Dragging))
+        newState == GameState.Dragging ||
+        newState == GameState.StalkerExorcised))
         {
             AudioManager.Instance.UpdateAmbience(newState);
         }

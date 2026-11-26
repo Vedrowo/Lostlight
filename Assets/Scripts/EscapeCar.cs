@@ -26,8 +26,17 @@ public class EscapeCar : Interactable
 
     public override string InteractionKind => "truck";
 
-    // Usable once the Stalker has been activated (unchanged rule; the ritual unlock comes in step 4f).
-    public override bool CanInteract => !escaped && stalker != null && stalker.activated;
+    // With a ritual in the scene (stage 4f, D15/D32) the truck is usable once the ritual is complete.
+    // Without one (the old MainGame map) the old rule stays: usable once the Stalker has been activated.
+    public override bool CanInteract
+    {
+        get
+        {
+            if (escaped) return false;
+            if (RitualSite.Current != null) return RitualSite.Current.Complete;
+            return stalker != null && stalker.activated;
+        }
+    }
 
     public override void Interact(PlayerInteractor interactor) => TriggerEscape();
 

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in planning. Wait for the owner's instruction before starting each stage.
+Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress, at its last step (4g). Wait for the owner's instruction before starting each stage.
 
 Update the Status line of each stage as work progresses. New file names below are suggestions; paths follow [PLANNED_ARCHITECTURE.md](PLANNED_ARCHITECTURE.md).
 
@@ -103,7 +103,12 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 - **Verify**: play-test each mechanic. Stand still near the Stalker out of sight and confirm no detection. Confirm the stun can no longer be repeated without limit.
 - **Risk**: this is the largest design stage and the one most likely to overrun. The hearing change alters the feel of the existing game and needs tuning.
 - **Detailed plan**: [STAGE4_PLAN.md](STAGE4_PLAN.md). It adds an interaction system, navigation housekeeping, a Stalker agent size and a patrol rework, splits the work into steps 4a to 4g, and lists the map work for the owner.
-- **Status**: **In progress.** Plan agreed (D21 to D27). Step 4a done 2026-11-13; steps 4b (battery) and 4c (noise and hearing) done 2026-11-15; step 4d (zones) code done, waiting for the owner to place zones (see STAGE4_PLAN.md, "Step status").
+- **Status**: **In progress.** Plan agreed (D21 to D27). Step 4a done 2026-11-13; steps 4b (battery) and 4c (noise and hearing) done 2026-11-15; step 4d (zones) done 2026-11-24; step 4e (hiding) done 2026-11-23; step 4f (ritual) done and play-tested 2026-11-24; step 4g (zone patrol, new trace baselines) code done 2026-11-24, waiting for the owner's full play-test (see STAGE4_PLAN.md, "Step status").
+
+## Stage 4h: Stalker modes (D34, before stage 5)
+
+- **Plan**: [STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md). Neutral, Passive and Active modes with their own moves; active from the start.
+- **Status**: **In progress.** Plan agreed 2026-11-26 (D34); steps M1 (modes as labels), M2 (no dormancy) and M3 (Passive mode) done 2026-11-26; waiting for the owner's play-test, then M4 (tuning and a full play-test).
 
 ## Stage 5: Training scene and episode manager
 
