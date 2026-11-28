@@ -19,6 +19,7 @@ public class StalkerState
     public bool IsAttacking;
     public bool IsExorcised;   // stage 4f (D32): the ritual removed it; nothing runs any more
     public bool IsStalking;    // Passive mode (D34): following and watching the player from cover
+    public bool InEndgame;     // D39: the final ritual candle was taken; it hunts until the exorcism
     public float StalkStartTime;
     public float StalkPatience;
 
@@ -31,6 +32,9 @@ public class StalkerState
     public float LastAttackTime;
     public float SearchStartTime;
     float stunBuildUp;
+    // For the run log: is the beam on it this frame, and how far the stun has built up (0 to 1).
+    public bool LitByFlashlight { get; private set; }
+    public float StunProgress { get; private set; }
     float stunEndTime;
 
     public StalkerState(StalkerMove owner, StalkerPerception perception, StalkerMemory memory)
@@ -242,6 +246,14 @@ public class StalkerState
 
     // Called by RitualSite when the last candle is placed: the Stalker stops where it is, for good.
     // GameManager turns the signal into GameState.StalkerExorcised.
+    // D39: a game rule from the ritual (the final candle was taken). Both brains are told the same.
+    public void BeginEndgame()
+    {
+        if (InEndgame || IsExorcised) return;
+        InEndgame = true;
+        RunLog.Event("stalker.endgame").Str("mode", ModeName).Send();
+    }
+
     public void Exorcise()
     {
         if (IsExorcised) return;
@@ -284,20 +296,29 @@ public class StalkerState
 
         if (IsStunned)
         {
+            LitByFlashlight = false;
+            StunProgress = 0f;
             if (Time.time >= stunEndTime)
                 RecoverFromStun();
             return;
         }
 
-        if (perception.IsInFlashlightBeam())
+        LitByFlashlight = perception.IsInFlashlightBeam();
+        if (LitByFlashlight)
         {
-            stunBuildUp += Time.deltaTime;
+            // Up close (D38) the stun builds faster, so stunDurationRequired is reached in closeStunTime.
+            float rate = 1f;
+            if (perception.FlashlightDistance() <= owner.closeStunRange && owner.closeStunTime > 0f)
+                rate = Mathf.Max(1f, owner.stunDurationRequired / owner.closeStunTime);
+            stunBuildUp += Time.deltaTime * rate;
 
             if (stunBuildUp >= owner.stunDurationRequired)
             {
                 TriggerStun();
                 stunBuildUp = 0f;
+                LitByFlashlight = false;
             }
+            StunProgress = owner.stunDurationRequired > 0f ? Mathf.Clamp01(stunBuildUp / owner.stunDurationRequired) : 0f;
             return;
         }
 
@@ -306,6 +327,7 @@ public class StalkerState
             stunBuildUp -= Time.deltaTime * owner.stunDecayTime;
             stunBuildUp = Mathf.Max(stunBuildUp, 0);
         }
+        StunProgress = owner.stunDurationRequired > 0f ? Mathf.Clamp01(stunBuildUp / owner.stunDurationRequired) : 0f;
     }
 
     void TriggerStun()

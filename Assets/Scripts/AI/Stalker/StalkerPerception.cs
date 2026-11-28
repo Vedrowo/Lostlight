@@ -302,21 +302,46 @@ public class StalkerPerception
         Light flashlight = owner.flashlightSpotlight;
         if (!flashlight.enabled) return false;
 
-        // Since D38 the beam counts on its head (eye point) or its chest, so it can be blinded up close too.
-        Vector3 lightOrigin = flashlight.transform.position;
-        Vector3 head = EyePosition();
-        Vector3 chest = owner.transform.position + Vector3.up * (owner.EyeHeightWorld * 0.55f);
-        return BeamOn(lightOrigin, flashlight.transform.forward, flashlight.spotAngle, owner.stunMaxDistance, head, owner.obstacleMask)
-            || BeamOn(lightOrigin, flashlight.transform.forward, flashlight.spotAngle, owner.stunMaxDistance, chest, owner.obstacleMask);
+        // Since D38 the beam counts on any part of its body, including the body's width, so it can be blinded
+        // up close too. The body is the visible model (modelHeight), not the eye height: the model is about
+        // 6.5 m tall, its eye point 2.6 m, and up close the player aims at the face it sees (owner's run log
+        // 20261127-183915: 26 to 65 degrees up at 2 to 5 m never counted against points up to 2.6 m).
+        return BeamOnBody(flashlight.transform.position, flashlight.transform.forward, flashlight.spotAngle,
+            owner.stunMaxDistance, owner.transform.position, owner.ModelHeightWorld,
+            owner.bodyRadius * owner.SizeScale, owner.obstacleMask);
+    }
+
+    // Body points the beam can land on, as fractions of the model height, from the knees to the top of the head.
+    static readonly float[] BodyPointHeights = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f };
+
+    // Does the beam reach any point of a body standing at `feet`, `height` tall and `radius` wide?
+    public static bool BeamOnBody(Vector3 origin, Vector3 forward, float spotAngle, float maxDistance,
+                                  Vector3 feet, float height, float radius, LayerMask obstacles)
+    {
+        for (int i = 0; i < BodyPointHeights.Length; i++)
+            if (BeamOn(origin, forward, spotAngle, maxDistance, feet + Vector3.up * (height * BodyPointHeights[i]), obstacles, radius))
+                return true;
+        return false;
+    }
+
+    // Flat distance from the flashlight to the Stalker (for the close-range stun time).
+    public float FlashlightDistance()
+    {
+        Light flashlight = owner.flashlightSpotlight;
+        if (flashlight == null) return float.PositiveInfinity;
+        Vector3 d = owner.transform.position - flashlight.transform.position; d.y = 0f;
+        return d.magnitude;
     }
 
     // Is a point inside a light cone (full spot angle) within range, with nothing in between?
-    public static bool BeamOn(Vector3 origin, Vector3 forward, float spotAngle, float maxDistance, Vector3 point, LayerMask obstacles)
+    // With a radius, the point is the centre of a body part that wide: the beam counts if it reaches its edge.
+    public static bool BeamOn(Vector3 origin, Vector3 forward, float spotAngle, float maxDistance, Vector3 point, LayerMask obstacles, float radius = 0f)
     {
         Vector3 d = point - origin;
         float distance = d.magnitude;
         if (distance < 0.001f || distance > maxDistance) return distance < 0.001f;
-        if (Vector3.Angle(forward, d) >= spotAngle * 0.5f) return false;
+        float edge = radius > 0f ? Mathf.Atan2(radius, distance) * Mathf.Rad2Deg : 0f;
+        if (Vector3.Angle(forward, d) - edge >= spotAngle * 0.5f) return false;
         return !Physics.Raycast(origin, d / distance, distance, obstacles);
     }
 

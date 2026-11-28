@@ -147,4 +147,46 @@ public class RitualTests
         }
         finally { onDisable.Invoke(gm, null); }
     }
+
+    [Test]
+    public void Pickups_PingLouderAndCloser_AndTheFinalOneStartsTheEndgame()
+    {
+        // D39: each pickup is a noise near the player; the final pickup starts the Stalker's endgame hunt.
+        var stalker = Make("TestStalker").AddComponent<StalkerMove>();
+        var site = Make("Circle").AddComponent<RitualSite>();
+        site.placeNoise = 0f;
+        site.candleSlots = new Transform[3];
+        for (int i = 0; i < 3; i++) site.candleSlots[i] = Make("Slot" + i).transform;
+
+        var heard = new List<NoiseEvent>();
+        System.Action<NoiseEvent> listen = e => heard.Add(e);
+        NoiseSystem.Emitted += listen;
+        try
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var go = Make("Candle" + i);
+                go.transform.position = new Vector3(100f * i, 0f, 0f);
+                var candle = go.AddComponent<RitualCandle>();
+                candle.candleId = "c" + i;
+                candle.Bind(site);
+                Assert.IsFalse(stalker.InRitualEndgame, "no endgame before the final candle");
+                candle.Interact(null);
+
+                Assert.AreEqual(i + 1, heard.Count, "one noise per pickup");
+                NoiseEvent e = heard[i];
+                Assert.AreEqual("candle_ping", e.Kind);
+                Assert.AreEqual(NoiseSource.Player, e.Source);
+                Assert.IsTrue(e.IgnoresCover, "a ritual sound is not halved by cover");
+                Assert.AreEqual(site.pickupPingRadius[i], e.Radius, 1e-3f, "louder with each candle");
+                Vector3 off = e.Position - go.transform.position; off.y = 0f;
+                Assert.LessOrEqual(off.magnitude, site.pickupPingOffset[i] + 1e-3f, "only roughly where the player is");
+            }
+            Assert.IsTrue(site.Endgame, "the final pickup starts the endgame");
+            Assert.IsTrue(stalker.InRitualEndgame, "and tells the Stalker");
+            Assert.Greater(site.pickupPingRadius[2], site.pickupPingRadius[0]);
+            Assert.Less(site.pickupPingOffset[2], site.pickupPingOffset[0]);
+        }
+        finally { NoiseSystem.Emitted -= listen; }
+    }
 }

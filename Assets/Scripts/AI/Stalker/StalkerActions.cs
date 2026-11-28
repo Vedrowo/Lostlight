@@ -16,6 +16,13 @@ public class StalkerActions
     NavMeshAgent agent;
     float searchTimer;
     float stepTimer;
+    AudioListener listener;
+    float screamBaseVolume = -1f;
+
+    // Set by the brain each frame it creeps (2026-11-27): very quiet footsteps and an occasional snap or rustle.
+    public bool Creeping;
+    readonly System.Random creepRng = new System.Random(0x4c33);   // own generator: other random choices are not shifted
+    float nextCreepSoundTime = -1f;
 
     // Patrol by area (stage 4g, D27).
     List<PatrolArea> patrolAreas;
@@ -230,13 +237,32 @@ public class StalkerActions
     {
         NoiseSystem.Emit(owner.transform.position, owner.stalkNoiseRadius, NoiseSource.Stalker, "stalker_snap");
         if (owner.audioSource == null) return;
+        float volume = ListenerOcclusionVolume(owner.audioSource);
         if (owner.stalkNoiseClip != null)
-            owner.audioSource.PlayOneShot(owner.stalkNoiseClip, 1f);
+        {
+            owner.audioSource.pitch = 1f;
+            owner.audioSource.PlayOneShot(owner.stalkNoiseClip, volume);
+        }
         else if (owner.footstepSounds != null && owner.footstepSounds.Length > 0)
         {
             owner.audioSource.pitch = 0.6f;
-            owner.audioSource.PlayOneShot(owner.footstepSounds[0], 1f);
+            owner.audioSource.PlayOneShot(owner.footstepSounds[0], volume);
         }
+    }
+
+    // Sound only (what the human hears): like the noise rule (D22), terrain or cover between the Stalker and the
+    // audio listener muffles its footsteps, noises and scream. Sets a low-pass filter on the source's object
+    // (shared by every source there) and returns the volume multiplier. No gameplay effect.
+    float ListenerOcclusionVolume(AudioSource source)
+    {
+        if (listener == null || !listener.isActiveAndEnabled) listener = Object.FindAnyObjectByType<AudioListener>();
+        bool occluded = listener != null
+            && NoiseSystem.IsOccluded(owner.transform.position, listener.transform.position, owner.obstacleMask);
+
+        if (!source.TryGetComponent(out AudioLowPassFilter lowPass))
+            lowPass = source.gameObject.AddComponent<AudioLowPassFilter>();
+        lowPass.cutoffFrequency = occluded ? owner.occludedSoundCutoff : 22000f;
+        return occluded ? owner.occludedSoundVolume : 1f;
     }
 
     public NavMeshQueryFilter NavFilter => StalkerNavFilter;
@@ -462,9 +488,12 @@ public class StalkerActions
             .Num("angle", finalAngle)
             .Send();
 
-        // Recovery.
+        // Recovery; after a hit it stays a little longer, so the player can get the flashlight on it.
         t = 0f;
-        while (t < owner.attackRecovery)
+        // The pause also delays the next swing, so afterwards it still backs off first (KeepDistance).
+        float recovery = owner.attackRecovery + (connected ? owner.postHitPause : 0f);
+        if (connected) state.LastAttackTime += owner.postHitPause;
+        while (t < recovery)
         {
             t += Time.deltaTime;
             yield return null;
@@ -545,7 +574,12 @@ public class StalkerActions
 
     public void Scream()
     {
-        if (owner.scream != null) owner.scream.Play();
+        if (owner.scream != null)
+        {
+            if (screamBaseVolume < 0f) screamBaseVolume = owner.scream.volume;
+            owner.scream.volume = screamBaseVolume * ListenerOcclusionVolume(owner.scream);
+            owner.scream.Play();
+        }
         NoiseSystem.Emit(owner.transform.position, owner.screamNoise, NoiseSource.Stalker, "stalker_scream");
     }
 
@@ -624,8 +658,41 @@ public class StalkerActions
         }
     }
 
+    // Sneaking footsteps (stalking or creeping, 2026-11-27): heard only close to the listener, fading to silence
+    // at sneakFootstepSilentDistance. Sound only; the noise events are unchanged. Call after ListenerOcclusionVolume,
+    // which finds the listener.
+    float SneakFootstepFade()
+    {
+        if (listener == null) return 1f;
+        Vector3 d = listener.transform.position - owner.transform.position; d.y = 0f;
+        float full = owner.sneakFootstepFullDistance, silent = Mathf.Max(owner.sneakFootstepSilentDistance, full + 0.01f);
+        return 1f - Mathf.Clamp01((d.magnitude - full) / (silent - full));
+    }
+
+    float CreepRandom(float min, float max) => min + (float)creepRng.NextDouble() * Mathf.Max(0f, max - min);
+
+    // An occasional branch snap or leaf rustle while creeping: a small noise, and a sound for the player.
+    void UpdateCreepSounds()
+    {
+        if (!Creeping) { nextCreepSoundTime = -1f; return; }
+        if (nextCreepSoundTime < 0f) { nextCreepSoundTime = Time.time + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax); return; }
+        if (Time.time < nextCreepSoundTime) return;
+        nextCreepSoundTime = Time.time + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax);
+
+        NoiseSystem.Emit(owner.transform.position, owner.creepSoundNoise, NoiseSource.Stalker, "stalker_creep_snap");
+        if (owner.audioSource == null) return;
+        bool hasClips = owner.creepSounds != null && owner.creepSounds.Length > 0;
+        AudioClip clip = hasClips ? owner.creepSounds[creepRng.Next(owner.creepSounds.Length)]
+                       : (owner.footstepSounds != null && owner.footstepSounds.Length > 0 ? owner.footstepSounds[0] : null);
+        if (clip == null) return;
+        owner.audioSource.pitch = hasClips ? CreepRandom(0.9f, 1.1f) : 0.6f;
+        owner.audioSource.PlayOneShot(clip, owner.creepSoundVolume * ListenerOcclusionVolume(owner.audioSource));
+    }
+
     public void UpdateFootsteps()
     {
+        UpdateCreepSounds();
+
         bool isMoving = agent.velocity.magnitude > 0.1f && agent.remainingDistance > agent.stoppingDistance;
 
         if (!isMoving)
@@ -643,15 +710,18 @@ public class StalkerActions
 
         if (stepTimer >= currentStepInterval)
         {
+            bool creeping = Creeping && stalking;
             NoiseSystem.Emit(owner.transform.position,
-                state.IsChasing ? owner.chaseFootstepNoise : stalking ? owner.stalkFootstepNoise : owner.footstepNoise,
-                NoiseSource.Stalker, state.IsChasing ? "stalker_footstep_run" : stalking ? "stalker_footstep_stalk" : "stalker_footstep");
+                state.IsChasing ? owner.chaseFootstepNoise : creeping ? owner.creepFootstepNoise : stalking ? owner.stalkFootstepNoise : owner.footstepNoise,
+                NoiseSource.Stalker, state.IsChasing ? "stalker_footstep_run" : creeping ? "stalker_footstep_creep" : stalking ? "stalker_footstep_stalk" : "stalker_footstep");
 
             if (owner.footstepSounds.Length > 0 && owner.audioSource != null)
             {
                 AudioClip clip = owner.footstepSounds[Random.Range(0, owner.footstepSounds.Length)];
+                float volume = owner.footstepVolume * (creeping ? owner.creepFootstepVolume : stalking ? owner.stalkFootstepVolume : 1f) * ListenerOcclusionVolume(owner.audioSource);
+                if (stalking) volume *= SneakFootstepFade();
                 owner.audioSource.pitch = state.IsChasing ? 1.2f : 1.0f;
-                owner.audioSource.PlayOneShot(clip, owner.footstepVolume * (stalking ? owner.stalkFootstepVolume : 1f));
+                owner.audioSource.PlayOneShot(clip, volume);
             }
 
             stepTimer = 0f;

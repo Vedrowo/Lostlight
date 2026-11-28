@@ -55,7 +55,7 @@ public class NoiseHearing
         float sens = sensitivity();
         if (distance > NoiseSystem.AudibleDistance(e.Radius, false, sens)) return; // too far even in the open
 
-        bool occluded = NoiseSystem.IsOccluded(e.Position, ear, occluders());
+        bool occluded = !e.IgnoresCover && NoiseSystem.IsOccluded(e.Position, ear, occluders());
         if (!NoiseSystem.IsAudible(e.Radius, distance, occluded, sens)) return;
 
         pending = new Heard { Noise = e, Distance = distance, Occluded = occluded };

@@ -76,6 +76,13 @@ public class NoiseTests
             ears.OnNoise(Noise(new Vector3(10f, 0.5f, 0f), 35f, NoiseSource.Player));
             Assert.IsTrue(ears.TryConsume(0f, 0.5f, out var heard), "covered sprint step at 10 m");
             Assert.IsTrue(heard.Occluded);
+
+            // A ritual sound (2026-11-28) is not halved: a 15 m candle sound behind the same wall is heard at 10 m.
+            var ritual = Noise(new Vector3(10f, 0.5f, 0f), 15f, NoiseSource.Player);
+            ritual.IgnoresCover = true;
+            ears.OnNoise(ritual);
+            Assert.IsTrue(ears.TryConsume(0f, 0.5f, out var heardRitual), "a ritual sound goes through cover");
+            Assert.IsFalse(heardRitual.Occluded);
         }
         finally
         {

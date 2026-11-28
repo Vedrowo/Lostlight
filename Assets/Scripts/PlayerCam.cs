@@ -19,6 +19,9 @@ public class PlayerCam : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         input = PlayerInputRouter.Find();
+
+        // Start facing the way the player is rotated in the scene (the orientation follows the player's Y rotation).
+        yRotation = orientation != null ? orientation.eulerAngles.y : transform.eulerAngles.y;
     }
 
     void Update()

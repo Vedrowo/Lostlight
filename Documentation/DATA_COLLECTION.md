@@ -48,13 +48,13 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 |---|---|---|
 | `run.start` | `RunLog` | `schema`, `scene`, `app_version`, `unity`, `platform`, `editor`, `started_at`, `time_scale`, `fixed_dt`, `sample_interval`, `seed` (always null for now), `player_type` (`Kind` of the active input source: `human`, `bot:...`, or `none`) |
 | `run.end` | `RunLog` | `reason`, `outcome`, `duration`, `duration_real`, `lines` |
-| `sample` | `RunLogSampler` | `p_pos`, `p_speed`, `p_crouch`, `p_sprint`, `p_stamina`, `p_noise` (speed-based value from before stage 4c; not what the Stalker hears), `p_yaw`, `p_health`, `p_light`, `p_battery` (since stage 4b), `s_pos`, `s_yaw`, `s_mode`, `dist`, `time_of_day`, `p_zone`, `s_zone` (zone ids, only when zones exist, since 4d), `p_hidden` (only when hiding spots exist, since 4e); `p_candles` (carried) and `r_placed` (on the circle) when the scene has a ritual site (stage 4f); `s_behaviour` (mode: `neutral`, `passive`, `active`) and `s_move` (current move) since D34 |
+| `sample` | `RunLogSampler` | `p_pos`, `p_speed`, `p_crouch`, `p_sprint`, `p_stamina`, `p_noise` (speed-based value from before stage 4c; not what the Stalker hears), `p_yaw`, `p_health`, `p_light`, `p_battery` (since stage 4b), `s_pos`, `s_yaw`, `s_mode`, `dist`, `time_of_day`, `p_zone`, `s_zone` (zone ids, only when zones exist, since 4d), `p_hidden` (only when hiding spots exist, since 4e); `p_candles` (carried) and `r_placed` (on the circle) when the scene has a ritual site (stage 4f); `s_behaviour` (mode: `neutral`, `passive`, `active`) and `s_move` (current move) since D34; `p_pitch` (where the flashlight points up or down, degrees, positive is down), `s_lit` (the beam is on the Stalker) and `s_stun` (stun build-up, 0 to 1) since D38 |
 | `game.state` | `GameManager.SetState` | `from`, `to` (logged on every call, also when unchanged) |
 | `stalker.activated` | `StalkerState.StartActive` | `reason` (`start`), `s_pos`; since D34 M2 once at the start of the run (before: when the dormant Stalker woke) |
 | `stalker.senses` | `StalkerPerception.LogSensesIfChanged` | `see`, `dist`; written when sight is gained or lost (since stage 4c hearing has its own event) |
 | `stalker.heard` | `StalkerPerception.LogSensesIfChanged` | `kind`, `radius`, `cover`, `dist`, `noise_pos`; each player noise the Stalker heard (stage 4c) |
 | `zone.change` | `RunLogSampler` | `who` (`player`, `stalker`), `from`, `to` (zone ids, `none` outside all), `pos`; only when zones exist (stage 4d) |
-| `noise` | `NoiseSystem.Emit` | `source` (`player`, `stalker`), `kind`, `radius`, `pos`; every noise event, heard or not (stage 4c) |
+| `noise` | `NoiseSystem.Emit` | `source` (`player`, `stalker`), `kind`, `radius`, `pos`, and `ignores_cover` (true) for sounds that cover does not halve (the ritual's `candle_ping` and `candle_pulse`, since 2026-11-28); every noise event, heard or not (stage 4c) |
 | `stalker.detected` | `StalkerState.EnterChase` | `sense` (`sight`, `hearing`, `both`), `dist`, `s_pos`, `p_pos`; start of a chase |
 | `stalker.lost_player` | `StalkerState.LosePlayer` | `last_seen`, `dist`; start of a search |
 | `stalker.reacquired` | `StalkerState.EnterChase` | `sense`, `dist`, `searched_for`; found again during a search (no signal; GameState is still Chased) |
@@ -66,18 +66,23 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.returned_to_patrol` | `StalkerState.ReturnToPatrol` | `s_pos` |
 | `player.hidden` | `PlayerHiding` | `on`; `spot`, `p_pos` when hiding; `reason` (`left_spot`, `stood_up`, `flashlight`, `disabled`), `p_pos` when not (stage 4e) |
 | `stalker.saw_hide` | `ScriptedStalkerBrain.UpdateTarget` | `spot`, `dist`; the Stalker watched the player hide |
-| `stalker.spot_checked` | `ScriptedStalkerBrain` | `spot`, `found`; a suspected hiding spot was checked |
+| `stalker.spot_checked` | `ScriptedStalkerBrain` | `spot`, `found`; a suspected hiding spot was checked. Since 2026-11-27 also `reached` when not found (false: a passing-spot check that ran out of time) |
+| `stalker.passing_spot` | `ScriptedStalkerBrain` | `spot`, `dist`; on patrol or searching it passed this spot and goes to look (owner's to-do, 2026-11-27) |
 | `ritual.setup` | `RitualSite` | `seed`, `candidates`, `slots`, `active` (comma-separated candle ids), `site_pos` (stage 4f) |
 | `ritual.candle_picked` | `RitualSite.PickUp` | `id`, `carried`, `found`, `p_pos` |
 | `ritual.candle_placed` | `RitualSite.Interact` | `id`, `slot`, `placed` |
+| `ritual.endgame` | `RitualSite` | `carried`, `placed`; the final candle was picked up (D39). Pickup and pulse noises are `noise` events of kind `candle_ping` and `candle_pulse` |
+| `stalker.endgame` | `StalkerState.BeginEndgame` | `mode` (mode when the endgame began, D39) |
+| `stalker.pulse_spot` | `ScriptedStalkerBrain` | `spot`; a candle pulse came from this hiding spot, so it checks it (D39) |
 | `ritual.started` / `ritual.lit` / `ritual.complete` | `RitualSite` | none; all slots filled / every candle burning / Stalker gone, truck unlocked |
 | `stalker.exorcised` | `StalkerState.Exorcise` | `was`, `s_pos` |
 | `stalker.mode` | `StalkerState.SetAction` | `from`, `to` (`neutral`, `passive`, `active`), `s_pos`; mode change (D34) |
 | `stalker.stalk_start` / `stalker.stalk_end` | `StalkerState.EnterStalk` / `EndStalk` | `reason` (start: `seen_far`, `heard_far`, `stun`; end: `strike`, `lost`), `s_pos`; Passive mode (D34 M3) |
 | `stalker.hunt_to_stalk` | `StalkerState.HuntToStalk` | `reason` (`heard_far`), `s_pos`; Active back to Passive |
 | `stalker.track` | `ScriptedStalkerBrain` | `to`, `lead` (metres ahead of the last seen position; 0 when following a sound); tracking a player it lost while stalking (D37) |
-| `stalker.strike` | `ScriptedStalkerBrain` | `reason` (`too_close`, `fleeing`, `close_unaware`, `open_ground`, `patience`, `ritual`, `looked_at_again`), `dist` (to the believed player position); Passive to Active |
+| `stalker.strike` | `ScriptedStalkerBrain` | `reason` (`too_close`, `fleeing`, `close_unaware`, `open_ground`, `patience`, `ritual`, `looked_at_again`, `endgame` since D39), `dist` (to the believed player position); Passive to Active |
 | `stalker.withdraw` | `ScriptedStalkerBrain` | `to`; withdrawing after being looked at |
+| `stalker.creep` | `ScriptedStalkerBrain` | `dist`; watching a player who does not look its way, it starts creeping in (2026-11-27). Its sounds are `noise` events of kind `stalker_footstep_creep` and `stalker_creep_snap` |
 | `stalker.stalk_noise` | `ScriptedStalkerBrain` | `dist`; the deliberate noise (noise kind `stalker_snap`) |
 | `stalker.move` | `StalkerState.SetAction` | `mode`, `from`, `to` (move names such as `patrol`, `chase`, `check_spot`, `search_last_known`, `none`); move change (D34) |
 | `stalker.patrol_zone` | `ScriptedStalkerBrain.Patrol` | `zone`, `from`, `age` (seconds since last checked, -1 if never); a new patrol visit (stage 4g) |

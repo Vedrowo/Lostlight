@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress, at its last step (4g). Wait for the owner's instruction before starting each stage.
+Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress: 4a to 4g done (4g play-tested 2026-11-27); stage 4h (Stalker modes) is at M4, waiting only for the owner's play-test of the close-range stun and the footsteps. Wait for the owner's instruction before starting each stage.
 
 Update the Status line of each stage as work progresses. New file names below are suggestions; paths follow [PLANNED_ARCHITECTURE.md](PLANNED_ARCHITECTURE.md).
 

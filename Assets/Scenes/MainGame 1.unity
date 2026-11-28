@@ -438,15 +438,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -159992,15 +159992,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -161101,15 +161101,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalPosition.x
@@ -162919,15 +162919,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalPosition.x
@@ -162935,7 +162935,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -53.135517
+      value: -54.4
       objectReference: {fileID: 0}
     - target: {fileID: 1453000468845034694, guid: 983fc3eaf53c67b41999c3f1a0516a57, type: 3}
       propertyPath: m_LocalPosition.z
@@ -163325,6 +163325,17 @@ MonoBehaviour:
   batteryBar: {fileID: 1540041111}
   batteryColor: {r: 1, g: 0.82, b: 0.35, a: 1}
   batteryLowColor: {r: 0.75, g: 0.2, b: 0.15, a: 1}
+  applyBeamShape: 1
+  beamSpotAngle: 32
+  beamInnerSpotAngle: 12
+  beamIntensity: 500
+  beamRange: 1000
+  swayFollowSharpness: 14
+  swayMaxLag: 6
+  walkSwingDegrees: 1.6
+  walkSwingPerMetre: 0.08
+  walkSwingReferenceSpeed: 8
+  maxSwingScale: 2
 --- !u!1 &330895988
 GameObject:
   m_ObjectHideFlags: 0
@@ -165469,15 +165480,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -165868,7 +165879,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
   m_IsGlobal: 0
   priority: 1
-  blendDistance: 3
+  blendDistance: 10
   weight: 1
   sharedProfile: {fileID: 11400000, guid: f2eb35f554e477d4295497a729e09ebc, type: 2}
 --- !u!1 &441638811
@@ -224232,7 +224243,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 44e2a21596460fe41905a4d47601f7d5, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 31.220812
+      value: 30.99
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 44e2a21596460fe41905a4d47601f7d5, type: 3}
       propertyPath: m_LocalPosition.z
@@ -224329,6 +224340,17 @@ MonoBehaviour:
   holdTime: 1.5
   fadeTime: 3
   placeNoise: 20
+  pickupPingRadius:
+  - 300
+  - 450
+  - 800
+  pickupPingOffset:
+  - 25
+  - 15
+  - 5
+  endgamePulseInterval: 10
+  endgamePulseRadius: 800
+  endgamePulseOffset: 3
   flameMaterial: {fileID: 2100000, guid: c40e97adb06d5fe47b3a08d849fc86a2, type: 2}
 --- !u!1 &514297033
 GameObject:
@@ -224594,7 +224616,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
   m_IsGlobal: 0
   priority: 1
-  blendDistance: 5
+  blendDistance: 15
   weight: 1
   sharedProfile: {fileID: 11400000, guid: 5388b13db7bd9c44aa04383442197872, type: 2}
 --- !u!65 &524135979
@@ -231041,9 +231063,100 @@ MonoBehaviour:
   m_EditorClassIdentifier: '::'
   sun: {fileID: 410087040}
   moon: {fileID: 1493110305}
-  timeOfDay: 10.2
+  timeOfDay: 20.8
   autoCycle: 0
   hoursPerSecond: 0.02
+  eveningStartHour: 17
+  eveningEndHour: 20
+  eveningSpeed: 0.5
+  looks:
+  - name: Day
+    sunElevation: 30
+    sunColor: {r: 1, g: 0.95, b: 0.88, a: 1}
+    sunIntensity: 0.95
+    moonColor: {r: 0.6, g: 0.68, b: 0.88, a: 1}
+    moonIntensity: 0
+    ambientSky: {r: 0.3, g: 0.45, b: 0.75, a: 1}
+    ambientEquator: {r: 0.31, g: 0.43, b: 0.6, a: 1}
+    ambientGround: {r: 0.19, g: 0.19, b: 0.41, a: 1}
+    fogColor: {r: 0.6, g: 0.6, b: 0.65, a: 1}
+    fogDensity: 0.0045
+    skyExposure: 1
+    skyTint: {r: 0.45, g: 0.65, b: 1, a: 1}
+    skyGround: {r: 0.185, g: 0.166, b: 0.535, a: 1}
+  - name: Golden
+    sunElevation: 12
+    sunColor: {r: 1, g: 0.78, b: 0.55, a: 1}
+    sunIntensity: 0.75
+    moonColor: {r: 0.6, g: 0.68, b: 0.88, a: 1}
+    moonIntensity: 0
+    ambientSky: {r: 0.27, g: 0.35, b: 0.55, a: 1}
+    ambientEquator: {r: 0.38, g: 0.36, b: 0.42, a: 1}
+    ambientGround: {r: 0.16, g: 0.14, b: 0.25, a: 1}
+    fogColor: {r: 0.62, g: 0.55, b: 0.52, a: 1}
+    fogDensity: 0.006
+    skyExposure: 1
+    skyTint: {r: 0.5, g: 0.6, b: 0.95, a: 1}
+    skyGround: {r: 0.25, g: 0.18, b: 0.35, a: 1}
+  - name: Sunset
+    sunElevation: 0
+    sunColor: {r: 1, g: 0.55, b: 0.3, a: 1}
+    sunIntensity: 0.4
+    moonColor: {r: 0.6, g: 0.68, b: 0.88, a: 1}
+    moonIntensity: 0
+    ambientSky: {r: 0.2, g: 0.21, b: 0.36, a: 1}
+    ambientEquator: {r: 0.34, g: 0.25, b: 0.27, a: 1}
+    ambientGround: {r: 0.1, g: 0.08, b: 0.13, a: 1}
+    fogColor: {r: 0.42, g: 0.36, b: 0.42, a: 1}
+    fogDensity: 0.008
+    skyExposure: 0.7
+    skyTint: {r: 0.8, g: 0.42, b: 0.6, a: 1}
+    skyGround: {r: 0.2, g: 0.13, b: 0.25, a: 1}
+  - name: Blue hour
+    sunElevation: -14
+    sunColor: {r: 1, g: 0.55, b: 0.3, a: 1}
+    sunIntensity: 0
+    moonColor: {r: 0.6, g: 0.68, b: 0.88, a: 1}
+    moonIntensity: 0.2
+    ambientSky: {r: 0.2, g: 0.24, b: 0.38, a: 1}
+    ambientEquator: {r: 0.16, g: 0.18, b: 0.28, a: 1}
+    ambientGround: {r: 0.07, g: 0.075, b: 0.11, a: 1}
+    fogColor: {r: 0.12, g: 0.15, b: 0.26, a: 1}
+    fogDensity: 0.01
+    skyExposure: 0.3
+    skyTint: {r: 0.4, g: 0.35, b: 0.95, a: 1}
+    skyGround: {r: 0.06, g: 0.07, b: 0.16, a: 1}
+  - name: Night
+    sunElevation: -28
+    sunColor: {r: 1, g: 0.55, b: 0.3, a: 1}
+    sunIntensity: 0
+    moonColor: {r: 0.68, g: 0.72, b: 0.86, a: 1}
+    moonIntensity: 0.45
+    ambientSky: {r: 0.22, g: 0.24, b: 0.32, a: 1}
+    ambientEquator: {r: 0.17, g: 0.18, b: 0.24, a: 1}
+    ambientGround: {r: 0.08, g: 0.08, b: 0.1, a: 1}
+    fogColor: {r: 0.06, g: 0.07, b: 0.11, a: 1}
+    fogDensity: 0.012
+    skyExposure: 0.06
+    skyTint: {r: 0.3, g: 0.36, b: 0.7, a: 1}
+    skyGround: {r: 0.035, g: 0.038, b: 0.065, a: 1}
+  moonYawOffset: 0
+  enableFog: 1
+  nightDarkness: 0.2
+  sunFadeStartElevation: 6
+  sunOffElevation: -1
+  moonDiskMinElevation: 15
+  nightSkyEnabled: 1
+  nightSkyStartElevation: -6
+  nightSkyFullElevation: -22
+  starAmount: 0.03
+  starSize: 0.28
+  starBrightness: 1.5
+  moonSize: 1.3
+  moonBrightness: 2
+  moonDiskColor: {r: 0.92, g: 0.94, b: 1, a: 1}
+  debugLog: 0
+  debugLogInterval: 1
   sunColorOverDay:
     serializedVersion: 2
     key0: {r: 0.05, g: 0.05, b: 0.12, a: 1}
@@ -231188,9 +231301,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  moonYawOffset: 0
   moonIntensityMultiplier: 0.3
-  enableFog: 1
   fogColorOverDay:
     serializedVersion: 2
     key0: {r: 0.0036984219, g: 0.027308112, b: 0.06918234, a: 1}
@@ -231274,12 +231385,14 @@ MonoBehaviour:
     m_RotationOrder: 4
   nightFogMultiplier: 1.5
   nightFogSmoothness: 1.14
+  moonFullElevation: -10
+  twilightStartElevation: 8
+  twilightEndElevation: -12
   skyboxDayThreshold: 0.2
   skyboxNightThreshold: 0.05
   nightSkyExposure: 0.04
   nightAtmosphericThickness: 0.05
   nightThreshold: 0.25
-  debugLogInterval: 1
 --- !u!4 &825115969
 Transform:
   m_ObjectHideFlags: 0
@@ -231935,15 +232048,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -234372,6 +234485,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StalkerMove
   bodyRadius: 0.6
   bodyHeight: 3.5
+  modelHeight: 10
   speed: 9
   patrolSpeed: 7
   searchSpeed: 8
@@ -234397,6 +234511,10 @@ MonoBehaviour:
   chaseFootstepNoise: 35
   screamNoise: 100
   chasePersistence: 2.5
+  endgameChasePersistence: 4
+  endgamePulseSpotRadius: 5
+  endgameArriveDistance: 4
+  endgamePulseChaseLimit: 20
   huntRange: 25
   closeHearRange: 15
   strikeRange: 15
@@ -234416,6 +234534,19 @@ MonoBehaviour:
   followMaxDistance: 35
   followMaxHop: 25
   stalkSpeed: 4
+  creepDelay: 3
+  creepSpeed: 3
+  creepFootstepNoise: 3
+  creepFootstepVolume: 0.1
+  sneakFootstepFullDistance: 4
+  sneakFootstepSilentDistance: 10
+  creepSounds:
+  - {fileID: 8300000, guid: 24854d40866e5834693f5dff468003f7, type: 3}
+  - {fileID: 8300000, guid: fd4e9ba2105339542bf3348e22e48b15, type: 3}
+  creepSoundIntervalMin: 4
+  creepSoundIntervalMax: 9
+  creepSoundVolume: 0.5
+  creepSoundNoise: 15
   watchTimeMin: 4
   watchTimeMax: 8
   lookedAtTime: 0.5
@@ -234436,6 +234567,9 @@ MonoBehaviour:
   hiddenRevealDistance: 3.5
   hidingSpotCheckDistance: 2
   rememberedSpotRadius: 25
+  passingSpotRadius: 12
+  passingSpotChance: 0.3
+  passingSpotCooldown: 120
   patrolPoints:
   - {fileID: 1332043441}
   - {fileID: 1971014816}
@@ -234485,6 +234619,7 @@ MonoBehaviour:
   attackReach: 2.8
   attackHitAngle: 100
   attackRecovery: 0.35
+  postHitPause: 1
   standoffDistance: 3.2
   backoffSpeed: 6
   instantFirstGrab: 1
@@ -234504,6 +234639,8 @@ MonoBehaviour:
   stunAngle: 30
   stunMaxDistance: 25
   stunDurationRequired: 0.8
+  closeStunRange: 6
+  closeStunTime: 0.35
   autoActivateByPlayerSight: 1
   activationProximity: 30
   playerSeeAngle: 50
@@ -234523,7 +234660,9 @@ MonoBehaviour:
   - {fileID: 8300000, guid: e6c620640f8d4024982be395d4f48a52, type: 3}
   - {fileID: 8300000, guid: 4148f835dc8cd194a8b7ee60a8c554bf, type: 3}
   stepInterval: 0.5
-  footstepVolume: 0.8
+  footstepVolume: 0.7
+  occludedSoundVolume: 0.4
+  occludedSoundCutoff: 1200
 --- !u!95 &998947628
 Animator:
   serializedVersion: 7
@@ -236093,7 +236232,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1096833572
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -237820,7 +237959,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1179624513}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -239750,15 +239889,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -240866,7 +241005,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
   m_IsGlobal: 0
   priority: 1
-  blendDistance: 5
+  blendDistance: 15
   weight: 1
   sharedProfile: {fileID: 11400000, guid: f2eb35f554e477d4295497a729e09ebc, type: 2}
 --- !u!1001 &1297335178
@@ -241446,8 +241585,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1310492908}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0.87550664, z: 0, w: 0.48320615}
-  m_LocalPosition: {x: 393.8, y: 52.4, z: -424.8}
+  m_LocalRotation: {x: 0, y: 0.9063079, z: 0, w: 0.42261827}
+  m_LocalPosition: {x: 64.4, y: 15.552671, z: -26.813395}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -241455,7 +241594,7 @@ Transform:
   - {fileID: 1402469037}
   - {fileID: 359422333}
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: -122.21, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 130, z: 0}
 --- !u!114 &1310492911
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -241584,7 +241723,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 0.6
+  m_Volume: 0.15
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -243912,15 +244051,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -247661,15 +247800,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.y
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 5373675229753159029, guid: 232b28661d1f39948b72538ca8d5e258, type: 3}
       propertyPath: m_LocalPosition.x
@@ -407649,6 +407788,18 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8267050376391044140, guid: 4ff32844882c7cb49bc0042a993954b0, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8267050376391044140, guid: 4ff32844882c7cb49bc0042a993954b0, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8267050376391044140, guid: 4ff32844882c7cb49bc0042a993954b0, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8267050376391044140, guid: 4ff32844882c7cb49bc0042a993954b0, type: 3}
       propertyPath: m_LocalPosition.x
       value: -125.73537
       objectReference: {fileID: 0}
@@ -416877,7 +417028,7 @@ MonoBehaviour:
   m_OverrideTileSize: 0
   m_TileSize: 256
   m_OverrideVoxelSize: 0
-  m_VoxelSize: 0.26666668
+  m_VoxelSize: 0.17333333
   m_BuildHeightMesh: 0
   m_NavMeshData: {fileID: 23800000, guid: 5a98845847972314294dd14cf6ad5ec5, type: 2}
 --- !u!114 &2142635042
@@ -417120,6 +417271,18 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: 8ebbaf736d9522442a40dc459a7ba675, type: 2}
     - target: {fileID: 8629938989161062025, guid: c7477eaf65693a74e9a90faef46e5ce6, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.4045782
+      objectReference: {fileID: 0}
+    - target: {fileID: 8629938989161062025, guid: c7477eaf65693a74e9a90faef46e5ce6, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.7341352
+      objectReference: {fileID: 0}
+    - target: {fileID: 8629938989161062025, guid: c7477eaf65693a74e9a90faef46e5ce6, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.4045782
+      objectReference: {fileID: 0}
+    - target: {fileID: 8629938989161062025, guid: c7477eaf65693a74e9a90faef46e5ce6, type: 3}
       propertyPath: m_LocalPosition.x
       value: -90.087814
       objectReference: {fileID: 0}
@@ -417279,9 +417442,9 @@ AudioSource:
   Priority: 128
   DopplerLevel: 1
   MinDistance: 2
-  MaxDistance: 200
+  MaxDistance: 70
   Pan2D: 0
-  rolloffMode: 0
+  rolloffMode: 2
   BypassEffects: 0
   BypassListenerEffects: 0
   BypassReverbZones: 0
@@ -417291,20 +417454,29 @@ AudioSource:
     - serializedVersion: 3
       time: 0
       value: 1
-      inSlope: 0
-      outSlope: 0
+      inSlope: -10.999417
+      outSlope: -10.999417
       tangentMode: 0
       weightedMode: 0
       inWeight: 0.33333334
-      outWeight: 0.33333334
+      outWeight: 0.2665517
+    - serializedVersion: 3
+      time: 0.115062624
+      value: 0.372954
+      inSlope: -1.3387252
+      outSlope: -1.3387252
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.17009275
     - serializedVersion: 3
       time: 1
       value: 0
-      inSlope: 0
-      outSlope: 0
+      inSlope: -0.111995034
+      outSlope: -0.111995034
       tangentMode: 0
       weightedMode: 0
-      inWeight: 0.33333334
+      inWeight: 0.33870485
       outWeight: 0.33333334
     m_PreInfinity: 2
     m_PostInfinity: 2
@@ -417375,10 +417547,10 @@ AudioSource:
   SpatializePostEffects: 0
   Priority: 128
   DopplerLevel: 1
-  MinDistance: 50
-  MaxDistance: 500
+  MinDistance: 1
+  MaxDistance: 100
   Pan2D: 0
-  rolloffMode: 0
+  rolloffMode: 2
   BypassEffects: 0
   BypassListenerEffects: 0
   BypassReverbZones: 0
@@ -417388,12 +417560,21 @@ AudioSource:
     - serializedVersion: 3
       time: 0
       value: 1
-      inSlope: 0
-      outSlope: 0
+      inSlope: -7.8148293
+      outSlope: -7.8148293
       tangentMode: 0
       weightedMode: 0
       inWeight: 0.33333334
-      outWeight: 0.33333334
+      outWeight: 0.30334023
+    - serializedVersion: 3
+      time: 0.14431947
+      value: 0.19242442
+      inSlope: -0.5587546
+      outSlope: -0.5587546
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.2657006
     - serializedVersion: 3
       time: 1
       value: 0

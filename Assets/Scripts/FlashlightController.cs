@@ -22,9 +22,43 @@ public class FlashlightController : MonoBehaviour
     public float BatteryPercent => battery.Percent;
     public bool CanTurnOn => battery.CanTurnOn;
 
+    [Header("Beam shape (2026-11-27, PROPOSED values)")]
+    [Tooltip("Set the light's shape from the values below at start (a long, narrow beam). Off: the Light's own Inspector values are used. " +
+             "The Stalker's stun uses the light's real spot angle, so a narrower beam must be aimed more precisely.")]
+    public bool applyBeamShape = true;
+    [Tooltip("Full cone angle (degrees). Was 58 in MainGame 1.")]
+    public float beamSpotAngle = 32f;
+    [Tooltip("Bright core angle (degrees). Was 41 in MainGame 1.")]
+    public float beamInnerSpotAngle = 12f;
+    [Tooltip("Light intensity: higher reaches further. Was 200 in MainGame 1.")]
+    public float beamIntensity = 500f;
+    [Tooltip("Light range (metres).")]
+    public float beamRange = 1000f;
+
+    [Header("Sway (2026-11-27, PROPOSED values)")]
+    [Tooltip("How quickly the beam catches up with where you look (higher = stiffer). 0: no lag.")]
+    public float swayFollowSharpness = 14f;
+    [Tooltip("The beam trails the view by at most this many degrees.")]
+    public float swayMaxLag = 6f;
+    [Tooltip("Side-to-side swing (degrees) at the reference speed; grows with speed.")]
+    public float walkSwingDegrees = 1.6f;
+    [Tooltip("Swing cycles per metre walked (one left-right cycle per two steps).")]
+    public float walkSwingPerMetre = 0.22f;
+    [Tooltip("Speed (m/s) at which the swing is walkSwingDegrees.")]
+    public float walkSwingReferenceSpeed = 8f;
+    [Tooltip("The swing grows with speed up to this multiple.")]
+    public float maxSwingScale = 2f;
+
     PlayerInputRouter input;
     Image batteryFill;
     bool belowMinimum;
+
+    PlayerMovement playerMovement;
+    bool swayReady;
+    Quaternion baseLocalRotation;
+    Quaternion smoothedRotation;
+    float swingPhase;
+    float swingAmount;
 
     void Start()
     {
@@ -39,7 +73,16 @@ public class FlashlightController : MonoBehaviour
         if (flashlight != null)
         {
             flashlight.enabled = _isOn;
+            if (applyBeamShape)
+            {
+                flashlight.spotAngle = beamSpotAngle;
+                flashlight.innerSpotAngle = Mathf.Min(beamInnerSpotAngle, beamSpotAngle);
+                flashlight.intensity = beamIntensity;
+                flashlight.range = beamRange;
+            }
         }
+        playerMovement = GetComponentInParent<PlayerMovement>();
+        if (playerMovement == null) playerMovement = FindAnyObjectByType<PlayerMovement>();
 
         SetUpBatteryBar();
     }
@@ -64,6 +107,39 @@ public class FlashlightController : MonoBehaviour
         belowMinimum = nowBelow;
 
         UpdateBatteryBar();
+    }
+
+    // The beam is held in the hand (presentation, but the Stalker's stun uses the real beam): it trails the
+    // view a little when turning and swings with the steps. Runs after the camera has turned this frame.
+    void LateUpdate()
+    {
+        if (flashlight == null) return;
+        Transform lt = flashlight.transform;
+        Quaternion parentRotation = lt.parent != null ? lt.parent.rotation : Quaternion.identity;
+        if (!swayReady)
+        {
+            baseLocalRotation = lt.localRotation;
+            smoothedRotation = parentRotation * baseLocalRotation;
+            swayReady = true;
+        }
+
+        float dt = Time.deltaTime;
+        Quaternion target = parentRotation * baseLocalRotation;
+        float follow = swayFollowSharpness > 0f ? 1f - Mathf.Exp(-swayFollowSharpness * dt) : 1f;
+        smoothedRotation = Quaternion.Slerp(smoothedRotation, target, follow);
+        if (Quaternion.Angle(target, smoothedRotation) > swayMaxLag)
+            smoothedRotation = Quaternion.RotateTowards(target, smoothedRotation, swayMaxLag);
+
+        Vector3 v = playerMovement != null ? playerMovement.CurrentVelocity : Vector3.zero;
+        v.y = 0f;
+        float speed = v.magnitude;
+        swingPhase = Mathf.Repeat(swingPhase + speed * dt * walkSwingPerMetre * 2f * Mathf.PI, 2f * Mathf.PI);
+        float wanted = walkSwingReferenceSpeed > 0f ? Mathf.Min(speed / walkSwingReferenceSpeed, maxSwingScale) : 0f;
+        swingAmount = Mathf.Lerp(swingAmount, wanted, 1f - Mathf.Exp(-6f * dt));
+        float yaw = Mathf.Sin(swingPhase) * walkSwingDegrees * swingAmount;
+        float pitch = Mathf.Abs(Mathf.Sin(swingPhase)) * walkSwingDegrees * 0.5f * swingAmount;   // dips with each step
+
+        lt.rotation = smoothedRotation * Quaternion.Euler(pitch, yaw, 0f);
     }
 
     void ToggleFlashlight()

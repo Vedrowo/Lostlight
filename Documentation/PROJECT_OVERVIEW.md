@@ -45,6 +45,7 @@ Last updated: 2026-11-12. Status of the project: **planning only, no implementat
 | [MACHINE_LEARNING.md](MACHINE_LEARNING.md) | Approach, tooling, reward, training, evaluation |
 | [DATA_COLLECTION.md](DATA_COLLECTION.md) | Run logging |
 | [STAGE4_PLAN.md](STAGE4_PLAN.md) | Stage 4 plan: mechanics, map requirements for the owner, open decisions |
+| [DAY_NIGHT_PLAN.md](DAY_NIGHT_PLAN.md) | Day and night transition: what goes wrong today and the proposed rework (PROPOSED, 2026-11-28) |
 | [STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md) | Stalker modes plan (Neutral, Passive, Active and their moves), proposed for before stage 5 |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Draft stages and dependencies |
 | [DECISIONS.md](DECISIONS.md) | Decision log with reasoning |

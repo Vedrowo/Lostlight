@@ -50,7 +50,16 @@ public class RunLogSampler : MonoBehaviour
                 e = e.Num("p_yaw", player.orientation.eulerAngles.y);
         }
         if (playerHealth != null) e = e.Int("p_health", playerHealth.CurrentHealth);
-        if (flashlight != null) e = e.Bool("p_light", flashlight.IsOn).Num("p_battery", flashlight.BatteryPercent);
+        if (flashlight != null)
+        {
+            e = e.Bool("p_light", flashlight.IsOn).Num("p_battery", flashlight.BatteryPercent);
+            if (flashlight.flashlight != null)
+            {
+                // Where the light points up or down (degrees, positive is down), for checking the stun (D38).
+                float pitch = flashlight.flashlight.transform.eulerAngles.x;
+                e = e.Num("p_pitch", pitch > 180f ? pitch - 360f : pitch);
+            }
+        }
         if (player != null && HidingSpotRegistry.All.Count > 0)
         {
             if (hiding == null) hiding = player.GetComponent<PlayerHiding>();
@@ -66,7 +75,9 @@ public class RunLogSampler : MonoBehaviour
                  .Num("s_yaw", stalker.transform.eulerAngles.y)
                  .Str("s_mode", stalker.ModeName)
                  .Str("s_behaviour", StalkerActionCatalogue.LogName(stalker.Mode))   // D34 mode
-                 .Str("s_move", StalkerActionCatalogue.LogName(stalker.CurrentAction));
+                 .Str("s_move", StalkerActionCatalogue.LogName(stalker.CurrentAction))
+                 .Bool("s_lit", stalker.LitByFlashlight)
+                 .Num("s_stun", stalker.StunProgress);
             if (player != null)
                 e = e.Num("dist", Vector3.Distance(stalker.transform.position, player.transform.position));
         }

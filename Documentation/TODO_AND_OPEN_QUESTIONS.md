@@ -4,11 +4,10 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 ## Waiting on the owner
 
-0. **Stalker size (D38):** scale the Stalker object in `MainGame 1` to the size wanted (try about 0.65 in Play mode first). Then set Project Settings > Navigation > Agents > `Stalker` to height 3.5 times that scale and radius 0.8 times it, re-bake the Stalker surface, and run Check Navigation.
+0. **Stalker size (D38):** done by the owner 2026-11-27 (scale 0.65, `Stalker` agent type resized, re-baked). Still to play-test: blinding it up close (D38 amendment), the louder footsteps (D35), and the candle pings and endgame hunt (D39: is the endgame survivable from the farthest candle spot to the circle, with stamina and the flashlight?).
 
 0. **Stalker modes** (D34, before stage 5): agreed; built in steps M1 to M4 ([STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md)), the owner play-tests between steps.
 
-0. **Rocks as cover (D33):** set the layer of `SM_Rocks_03` (79, -357), `SM_Rocks_07` (79, -375) and `SM_Rocks_03 (2)` (359, -170) in `MainGame 1` to VisionObstacle (they are on Default, so they block nothing). New rocks need VisionObstacle too; the rock prefabs default to Default. Then play-test hiding behind rocks.
 
 1. **Map remake in progress** (owner, 2026-11-17); debug flight added for testing it. Zones come after the new map. Note: in the remade map the player's spawn at the origin currently ends up below the ground surface (seen in a headless run); expected to be resolved by the remake.
    - **Stalker body risk (watch in play):** while the player's controller is disabled (journal open, cutscenes, death), a charging Stalker can shove the player through sloped terrain. Seen once in a trace before the re-bake, not since. Possible fixes: stop the Stalker short of the player, or keep the controller active while the journal is open. Owner to decide if it shows up in play.
@@ -19,6 +18,15 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
    - `searchDuration` default (10 s) needs the owner's play-test judgement.
    - `stunAngle` and `stunBuildTime` are unused; the stun rule also runs while the Stalker is dormant.
 3. **Approval for any enemy AI training** (D17). None may start without it.
+
+- **Flashlight up close, still failing (owner play-test 2026-11-27):** OPEN. VERIFIED from run `20261127-183915`: after the first hit the owner aimed 26 to 65 degrees up at 2 to 5 m, while the beam only tests body points up to `EyeHeightWorld` (2.6 m); the model is about 6.4 to 6.7 m tall in its animations (baked mesh, `MainGame 1`). With points up to 6.6 m, 10 of 11 of those samples would have been lit. Fixed (D38 second amendment: the whole model counts, and a 1 s pause after a hit); waiting for the owner's play-test.
+- **Scripted Stalker checks nearby bushes (owner's to-do, 2026-11-27):** OPEN. Give the current (scripted) Stalker a chance to check a hiding spot it passes close to, even without a reason to suspect it. Implemented 2026-11-27 (patrol and search, 12 m, 30 %, once per spot per 120 s; PROPOSED values, see CURRENT_ARCHITECTURE.md); waiting for the owner's play-test.
+
+- **Creeping sounds (2026-11-27):** OPEN. `StalkerMove.creepSounds` is empty: branch-snap and leaf-rustle clips are needed (there are none in Assets/Audio); until then a low-pitched footstep clip stands in.
+
+- **Navigation after a fresh bake (2026-11-27):** OPEN. Re-baking the current `MainGame 1` on a copy (before any tree scaling) gives three Check Navigation problems: `Point22` not on the Stalker NavMesh, `Point27` and `candle_1` not reachable from the Stalker's start. Run Check Navigation on the owner's own bake to see whether they are real. After Scale Trees Up, `Point19` also needs moving off a trunk.
+
+- **Day and night transition (2026-11-28):** OPEN. Target look decided (D41); L1 to L4 done 2026-11-28 and waiting for the owner's check; L5 (tuning) in [DAY_NIGHT_PLAN.md](DAY_NIGHT_PLAN.md) wait for the go-ahead.
 
 ## Game design questions still unanswered
 

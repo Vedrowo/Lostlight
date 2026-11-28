@@ -16,6 +16,7 @@ public struct NoiseEvent
     public NoiseSource Source;
     public string Kind;         // "footstep_walk", "footstep_sprint", "landing", ...
     public float Time;
+    public bool IgnoresCover;   // ritual sounds (2026-11-28): not halved by terrain or cover
 }
 
 public static class NoiseSystem
@@ -25,7 +26,9 @@ public static class NoiseSystem
 
     public static event System.Action<NoiseEvent> Emitted;
 
-    public static void Emit(Vector3 position, float radius, NoiseSource source, string kind)
+    // ignoresCover: a sound that is not halved by cover (the ritual's candle sounds, 2026-11-28). Every listener
+    // applies it the same way, so both Stalker brains and the Player AI still only learn of it by hearing it.
+    public static void Emit(Vector3 position, float radius, NoiseSource source, string kind, bool ignoresCover = false)
     {
         if (radius <= 0f) return;
 
@@ -35,15 +38,17 @@ public static class NoiseSystem
             Radius = radius,
             Source = source,
             Kind = kind,
-            Time = UnityEngine.Time.time
+            Time = UnityEngine.Time.time,
+            IgnoresCover = ignoresCover
         };
 
-        RunLog.Event("noise")
+        var log = RunLog.Event("noise")
             .Str("source", source == NoiseSource.Player ? "player" : "stalker")
             .Str("kind", kind)
             .Num("radius", radius)
-            .Vec("pos", position)
-            .Send();
+            .Vec("pos", position);
+        if (ignoresCover) log = log.Bool("ignores_cover", true);
+        log.Send();
 
         Emitted?.Invoke(e);
     }

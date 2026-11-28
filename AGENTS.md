@@ -12,7 +12,7 @@ This file is the entry point for any coding agent. Read it first, then follow th
 
 ## Current objectives
 - Build, in about two months from 2026-11-12, a working base: a restructured Stalker, an autonomous player bot, run logging, a reinforcement-learning Stalker brain, and a comparison against the scripted Stalker.
-- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. Steps 4a to 4f are done; 4g (zone patrol, D27) is coded and waits for the owner's full play-test. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
+- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. Steps 4a to 4g are done (4g play-tested 2026-11-27). Stage 4h (Stalker modes, D34) is at M4: only the close-range flashlight stun and the footsteps still wait for the owner's play-test; stage 5 starts on the owner's instruction. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
 - **Never start training of the enemy AI without the owner's explicit approval** (Documentation/DECISIONS.md, D17). Real training belongs to roadmap stage 7, after the game, Player AI and training environment are complete. Tooling checks with the throwaway smoke-test agent are not enemy AI training.
 
 ## Documentation

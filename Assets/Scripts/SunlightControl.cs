@@ -2,6 +2,13 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
+// Day and night (Documentation/DAY_NIGHT_PLAN.md, D41).
+// The sun turns around the sky with the time of day; everything else follows the sun's elevation (degrees above
+// the horizon) through a small set of "looks" (Day, Golden, Sunset, Blue hour, Night) that are blended:
+// sun and moon light, ambient light (a sky, horizon and ground colour), fog, and the procedural sky's
+// exposure and colours. Tune the looks in the Inspector; in Play mode changes show at once.
+// Public members used elsewhere: timeOfDay, autoCycle, hoursPerSecond, SetTimeOfDay, ShiftTime, sun, moon,
+// nightDarkness (D40).
 [DisallowMultipleComponent]
 public class SunlightControl : MonoBehaviour
 {
@@ -17,72 +24,113 @@ public class SunlightControl : MonoBehaviour
     [Range(0f, 24f)]
     public float timeOfDay = 12f;
 
-    [Tooltip("If true the system will advance time automatically (useful for demos).")]
+    [Tooltip("If true the system will advance time automatically.")]
     public bool autoCycle = false;
     [Tooltip("How many in-game hours pass per real second while autoCycle is enabled.")]
     public float hoursPerSecond = 0.1f;
 
-    [Header("Sun appearance")]
-    public Gradient sunColorOverDay = DefaultSunGradient();
-    public AnimationCurve sunIntensityOverDay = DefaultIntensityCurve();
+    [Header("Slower evening (D41, PROPOSED values)")]
+    [Tooltip("Between these hours time runs at eveningSpeed, so the sunset and the blue hour can be seen. Time jumps (SetTimeOfDay) are not slowed.")]
+    public float eveningStartHour = 17f;
+    public float eveningEndHour = 20f;
+    [Range(0.1f, 1f)] public float eveningSpeed = 0.5f;
 
-    [Header("Moon (night)")]
-    public Gradient moonColorOverNight = DefaultMoonGradient();
-    public AnimationCurve moonIntensityOverNight = DefaultMoonIntensityCurve();
+    [Header("Looks by sun elevation (D41, PROPOSED values)")]
+    [Tooltip("From the highest sun elevation to the lowest. Between two looks every value is blended.")]
+    public SkyLook[] looks = DefaultLooks();
+
+    [System.Serializable]
+    public struct SkyLook
+    {
+        public string name;
+        [Tooltip("Sun elevation (degrees above the horizon) at which this look applies exactly.")]
+        public float sunElevation;
+        public Color sunColor;
+        public float sunIntensity;
+        public Color moonColor;
+        public float moonIntensity;
+        [Tooltip("Ambient light from above, from the horizon and from below.")]
+        public Color ambientSky, ambientEquator, ambientGround;
+        public Color fogColor;
+        public float fogDensity;
+        [Tooltip("Procedural sky: exposure, sky tint and the colour below the horizon.")]
+        public float skyExposure;
+        public Color skyTint;
+        public Color skyGround;
+    }
+
+    [Header("Moon")]
     public float moonYawOffset = 10f;
-    [Tooltip("Overall multiplier applied to moon intensity so you can tune moon brightness from the inspector.")]
-    public float moonIntensityMultiplier = 0.5f;
 
     [Header("Fog (global)")]
     public bool enableFog = true;
-    public Gradient fogColorOverDay = DefaultFogGradient();
-    public AnimationCurve fogDensityOverDay = DefaultFogDensityCurve();
 
-    [Header("Night fog tuning")]
-    [Min(1f)]
-    public float nightFogMultiplier = 2f;
-    [Range(0f, 4f)]
-    public float nightFogSmoothness = 1f;
-
-    [Header("Skybox tuning")]
-    [Tooltip("Sun scale value below which the day skybox starts fading out.")]
-    [Range(0.05f, 0.5f)]
-    public float skyboxDayThreshold = 0.2f;
-    [Tooltip("Sun scale value below which the night skybox is fully applied.")]
-    [Range(0.01f, 0.2f)]
-    public float skyboxNightThreshold = 0.05f;
-    [Tooltip("Minimum skybox exposure at night (gives a faint moonlit glow, 0 = pure black).")]
-    [Range(0f, 0.15f)]
-    public float nightSkyExposure = 0.08f;
-    [Tooltip("Minimum atmospheric thickness at night.")]
-    [Range(0f, 0.3f)]
-    public float nightAtmosphericThickness = 0.05f;
-
-    [Header("Behavior")]
+    [Header("Night darkness (D40, PROPOSED value)")]
+    [Tooltip("How much darker the night is than the Night look: scales the moonlight and the ambient light. 0 = the look as set, 1 = black. " +
+             "Ramps in from dusk (18:00) to about 21:00.")]
     [Range(0f, 1f)]
-    [Tooltip("Normalized threshold (0..1 => 0..24 hours) below which it's considered night.")]
-    public float nightThreshold = 0.25f; // 6:00 -> 0.25
+    public float nightDarkness = 0.5f;
 
-    // Internal
+    [Header("Sun and moon handover (L2, PROPOSED values)")]
+    [Tooltip("Sun elevation (degrees) below which the sun light fades out, on top of the looks.")]
+    public float sunFadeStartElevation = 6f;
+    [Tooltip("Sun elevation at which the sun light is off (and disabled). The moon becomes the main light below it.")]
+    public float sunOffElevation = -1f;
+    [Tooltip("Unused since L4 (the night sky draws its own moon; the sky's sun disk is hidden whenever the moon is the main light).")]
+    public float moonDiskMinElevation = 15f;
+
+    [Header("Night sky: stars and moon (L4, D41, PROPOSED values)")]
+    public bool nightSkyEnabled = true;
+    [Tooltip("Stars and moon fade in between these sun elevations (degrees).")]
+    public float nightSkyStartElevation = -6f;
+    public float nightSkyFullElevation = -22f;
+    [Range(0f, 0.2f)] public float starAmount = 0.03f;
+    [Range(0.05f, 0.5f)] public float starSize = 0.28f;
+    public float starBrightness = 1.5f;
+    [Tooltip("Moon radius in degrees (the real moon is 0.25; bigger reads better in a game).")]
+    public float moonSize = 1.3f;
+    public float moonBrightness = 2f;
+    public Color moonDiskColor = new Color(0.92f, 0.94f, 1f);
+
+    [Header("Debug")]
+    [Tooltip("Print the time and light values to the console once per second.")]
+    public bool debugLog = false;
+    [Tooltip("Seconds between debug log messages.")]
+    public float debugLogInterval = 1f;
+
+    // Unused since L3 (the looks replace them); kept so the scene's saved values are not lost.
+    [HideInInspector] public Gradient sunColorOverDay;
+    [HideInInspector] public AnimationCurve sunIntensityOverDay;
+    [HideInInspector] public Gradient moonColorOverNight;
+    [HideInInspector] public AnimationCurve moonIntensityOverNight;
+    [HideInInspector] public float moonIntensityMultiplier = 0.5f;
+    [HideInInspector] public Gradient fogColorOverDay;
+    [HideInInspector] public AnimationCurve fogDensityOverDay;
+    [HideInInspector] public float nightFogMultiplier = 2f;
+    [HideInInspector] public float nightFogSmoothness = 1f;
+    [HideInInspector] public float moonFullElevation = -10f;
+    [HideInInspector] public float twilightStartElevation = 8f;
+    [HideInInspector] public float twilightEndElevation = -12f;
+    [HideInInspector] public float skyboxDayThreshold = 0.2f;
+    [HideInInspector] public float skyboxNightThreshold = 0.05f;
+    [HideInInspector] public float nightSkyExposure = 0.08f;
+    [HideInInspector] public float nightAtmosphericThickness = 0.05f;
+    [HideInInspector] public float nightThreshold = 0.25f;
+
     Coroutine _runningTransition;
     bool _sunIsActive = true;
-    float _lastSkyExposure = -1f;
-
-    // Debug logging
-    [Header("Debug")]
-    [Tooltip("Seconds between periodic debug log messages.")]
-    public float debugLogInterval = 1f;
-    float _debugTimer = 0f;
-    bool _lastSunAbove = false;
-    bool _lastMoonAbove = false;
+    float _debugTimer;
+    float _sunDiskMode = -1f;
+    SkyLook _current;
+    GameObject _nightSky;
+    Material _nightSkyMaterial;
 
     void Awake()
     {
         // Single pass: find sun (first directional) and moon (second directional).
         if (sun == null || moon == null)
         {
-            var lights = FindObjectsOfType<Light>();
-            foreach (var l in lights)
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
             {
                 if (l.type != LightType.Directional) continue;
                 if (sun == null) { sun = l; continue; }
@@ -93,65 +141,40 @@ public class SunlightControl : MonoBehaviour
 
     void Start()
     {
-        if (moon != null)
-            moon.enabled = true; // intensity controlled to zero during day
+        if (moon != null) moon.enabled = true;
 
+        // Work on a copy of the skybox material, so playing does not change the material asset.
+        if (Application.isPlaying && RenderSettings.skybox != null)
+            RenderSettings.skybox = new Material(RenderSettings.skybox);
+        if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SunDisk"))
+            _sunDiskMode = RenderSettings.skybox.GetFloat("_SunDisk");
+
+        if (Application.isPlaying) EnsureNightSky();
         ApplyTimeImmediate(timeOfDay);
     }
+
+    void OnDestroy() => DestroyNightSky();
+
+    // The night sky sphere follows the camera (after the camera has moved this frame).
+    void LateUpdate() => PlaceNightSky();
 
     void Update()
     {
         if (autoCycle)
-            ShiftTime(Time.deltaTime * hoursPerSecond);
+            ShiftTime(Time.deltaTime * hoursPerSecond * TimeSpeedAt(timeOfDay));
 
-        // Debug timer & horizon checks (logs once per interval and on state changes)
+        if (!debugLog) return;
         _debugTimer -= Time.deltaTime;
-        bool sunAbove = false;
-        bool moonAbove = false;
-        float n = NormalizeHours(timeOfDay) / 24f;
+        if (_debugTimer > 0f) return;
+        _debugTimer = debugLogInterval;
+        Debug.Log(string.Format("Time: {0:F2}h | SunElevation: {1:F1} | Sun: {2:F3} | Moon: {3:F3} | SkyExp: {4:F3}",
+            timeOfDay, SunElevation(timeOfDay / 24f), sun != null ? sun.intensity : 0f, moon != null ? moon.intensity : 0f, _current.skyExposure));
+    }
 
-        // sun / moon above horizon tests
-        if (sun != null)
-            sunAbove = Vector3.Dot(-sun.transform.forward, Vector3.up) > 0f;
-        if (moon != null)
-            moonAbove = Vector3.Dot(-moon.transform.forward, Vector3.up) > 0f;
-
-        // compute values we also use for rendering so the log matches visuals
-        float sunScale = sunIntensityOverDay.Evaluate(n);
-        float moonCurveT = Mathf.Repeat(n + 0.5f, 1f);
-        float moonIntensity = moonIntensityOverNight.Evaluate(moonCurveT) * moonIntensityMultiplier;
-
-        float skyT = Mathf.InverseLerp(skyboxNightThreshold, skyboxDayThreshold, sunScale);
-        float skyExp = Mathf.Lerp(nightSkyExposure, 1.0f, skyT);
-        bool skyHasExposure = RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure");
-        bool skyHasAtmos = RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_AtmosphericThickness");
-
-        float nightProgress = ComputeNightProgress(n);
-
-        if (_debugTimer <= 0f || sunAbove != _lastSunAbove || moonAbove != _lastMoonAbove)
-        {
-            _debugTimer = debugLogInterval;
-            _lastSunAbove = sunAbove;
-            _lastMoonAbove = moonAbove;
-
-            Debug.Log(string.Format(
-                "Time: {0:F2}h | SunAbove: {1} | MoonAbove: {2} | SunScale: {3:F3} | MoonIntensity: {4:F3} | SkyExp: {5:F3} | SkyHasProps: EXP={6} ATM={7} | NightProgress: {8:F3}",
-                timeOfDay, sunAbove, moonAbove, sunScale, moonIntensity, skyExp, skyHasExposure, skyHasAtmos, nightProgress));
-        }
-
-        // Immediate night darkening: when moon is above horizon force a very low exposure
-        // so the skybox goes dark instantly at the start of night.
-        if (moonAbove && RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
-        {
-            // Choose a very low exposure immediately when moon rises.
-            // Use either a hard floor or scale down the inspector value; keep minimum to avoid exactly 0.
-            float immediateExp = Mathf.Max(0.002f, nightSkyExposure * 0.05f);
-            if (Mathf.Abs(immediateExp - _lastSkyExposure) > 0.001f)
-            {
-                RenderSettings.skybox.SetFloat("_Exposure", immediateExp);
-                _lastSkyExposure = immediateExp;
-            }
-        }
+    void OnValidate()
+    {
+        // Tuning in Play mode: re-apply the current time so the change shows at once.
+        if (Application.isPlaying && isActiveAndEnabled) ApplyTimeImmediate(timeOfDay);
     }
 
     /// <summary>Set absolute time in hours (0..24). Pass smoothDuration > 0 for a smooth transition.</summary>
@@ -178,6 +201,15 @@ public class SunlightControl : MonoBehaviour
         return h;
     }
 
+    // The slower evening (D41): eveningSpeed between eveningStartHour and eveningEndHour, with half-hour ramps.
+    public float TimeSpeedAt(float hours)
+    {
+        const float ramp = 0.5f;
+        float inEvening = Mathf.Min(Mathf.InverseLerp(eveningStartHour - ramp, eveningStartHour, hours),
+                                    Mathf.InverseLerp(eveningEndHour, eveningEndHour - ramp, hours));
+        return Mathf.Lerp(1f, eveningSpeed, Mathf.SmoothStep(0f, 1f, inEvening));
+    }
+
     IEnumerator TransitionTimeCoroutine(float fromHours, float toHours, float duration)
     {
         float elapsed = 0f;
@@ -194,235 +226,235 @@ public class SunlightControl : MonoBehaviour
         _runningTransition = null;
     }
 
-    void ApplyTimeImmediate(float hours)
+    // The sun's elevation in degrees above the horizon (its pitch is n * 360 - 90).
+    public static float SunElevation(float n) => Mathf.Asin(Mathf.Sin((n * 360f - 90f) * Mathf.Deg2Rad)) * Mathf.Rad2Deg;
+
+    float SunFade(float elevation) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(sunOffElevation, sunFadeStartElevation, elevation));
+
+    // D40: 1 by day, down to 1 - nightDarkness from about 21:00 until dawn.
+    float NightLightScale(float n)
     {
-        timeOfDay = NormalizeHours(hours);
-
-        float n = timeOfDay / 24f;
-
-        // --- Sun ---
-        // angle: 0h = -90 (below horizon), 12h = +90 (overhead)
-        float sunAngle = n * 360f - 90f;
-        if (sun != null)
-        {
-            sun.transform.rotation = Quaternion.Euler(sunAngle, 45f, 0f);
-            sun.color = sunColorOverDay.Evaluate(n);
-            sun.intensity = sunIntensityOverDay.Evaluate(n);
-        }
-
-        // --- Moon ---
-        ApplyMoon(n);
-
-        // --- Environment ---
-        UpdateFogAndLighting(n);
+        float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(NightProgress(n) * 2f));
+        return 1f - nightDarkness * t;
     }
 
-    void ApplyMoon(float n)
+    // 0 by day, rising from 18:00 to 1 at midnight, falling to 0 at 06:00.
+    static float NightProgress(float n)
     {
-        if (moon == null) return;
-
-        // Moon is roughly opposite the sun (+90 so midnight = overhead)
-        float moonAngle = n * 360f + 90f;
-        moon.transform.rotation = Quaternion.Euler(moonAngle, 45f + moonYawOffset, 0f);
-
-        // Remap so moonCurveT = 0.5 at midnight regardless of wall-clock wrap
-        float moonCurveT = Mathf.Repeat(n + 0.5f, 1f);
-        // use inspector-tunable multiplier instead of hard-coded 0.15
-        moon.intensity = moonIntensityOverNight.Evaluate(moonCurveT) * moonIntensityMultiplier;
-        moon.color = moonColorOverNight.Evaluate(n);
-    }
-
-    // Returns a bell-shaped 0..1 value: 0 during day, rising to 1 at midnight.
-    float ComputeNightProgress(float n)
-    {
-        float nt = Mathf.Clamp01(nightThreshold);
-        if (nt <= 0f) return 0f;
-
-        // Late-night segment (approaching midnight from the evening side)
-        if (n >= 1f - nt)
-            return Mathf.InverseLerp(1f - nt, 1f, n);
-
-        // Early-night segment (retreating from midnight toward morning)
-        if (n <= nt)
-            // InverseLerp(nt, 0, n): at n=0 returns 1, at n=nt returns 0 — correct bell shape
-            return Mathf.InverseLerp(nt, 0f, n);
-
+        if (n >= 0.75f) return Mathf.InverseLerp(0.75f, 1f, n);
+        if (n <= 0.25f) return Mathf.InverseLerp(0.25f, 0f, n);
         return 0f;
     }
 
-    void UpdateFogAndLighting(float n)
+    void ApplyTimeImmediate(float hours)
     {
-        float rawNightProgress = ComputeNightProgress(n);
-        float nightProgress = Mathf.Pow(
-            Mathf.SmoothStep(0f, 1f, rawNightProgress),
-            Mathf.Max(0.0001f, nightFogSmoothness)
-        );
+        timeOfDay = NormalizeHours(hours);
+        float n = timeOfDay / 24f;
+        float elevation = SunElevation(n);
+        _current = EvaluateLooks(elevation);
+        float night = NightLightScale(n);
 
-        float sunScale = sunIntensityOverDay.Evaluate(n);
+        // --- Sun ---
+        if (sun != null)
+        {
+            sun.transform.rotation = Quaternion.Euler(n * 360f - 90f, 45f, 0f);
+            sun.color = _current.sunColor;
+            sun.intensity = _current.sunIntensity * SunFade(elevation);
+            sun.enabled = elevation > sunOffElevation;   // no light from under the ground
+        }
 
-        // compute moonScale from the moon intensity curve (shifted) so the moon contributes gradually
-        float moonCurveT = Mathf.Repeat(n + 0.5f, 1f);
-        float moonScale = moonIntensityOverNight.Evaluate(moonCurveT) * moonIntensityMultiplier;
+        // --- Moon (opposite the sun) ---
+        if (moon != null)
+        {
+            moon.transform.rotation = Quaternion.Euler(n * 360f + 90f, 45f + moonYawOffset, 0f);
+            moon.color = _current.moonColor;
+            moon.intensity = _current.moonIntensity * night;
+        }
 
-        // --- 1. Fog ---
+        // --- Ambient: sky, horizon and ground colours (no sky snapshot needed) ---
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = _current.ambientSky * night;
+        RenderSettings.ambientEquatorColor = _current.ambientEquator * night;
+        RenderSettings.ambientGroundColor = _current.ambientGround * night;
+
+        // --- Fog ---
         if (enableFog)
         {
-            Color dayFog = fogColorOverDay.Evaluate(n);
-            Color nightFog = new Color(0.03f, 0.04f, 0.07f);
-            RenderSettings.fogColor = Color.Lerp(dayFog, nightFog, nightProgress);
-            RenderSettings.fogDensity = fogDensityOverDay.Evaluate(n)
-                                        * Mathf.Lerp(1f, nightFogMultiplier, nightProgress);
+            RenderSettings.fogColor = _current.fogColor;
+            RenderSettings.fogDensity = _current.fogDensity;
         }
 
-        // --- 2. Ambient (FIXED NIGHT BRIGHTNESS) ---
-
-        float ambientFloor = 0.08f; // darker base night
-
-        // Make night darker at the beginning, brighter at midnight
-        float moonAmbient = moonScale * Mathf.Lerp(0.1f, 0.35f, nightProgress);
-
-        // Final blend
-        float targetAmbient =
-            sunScale > 0.1f
-            ? sunScale
-            : moonAmbient;
-
-        // Apply
-        RenderSettings.ambientIntensity = Mathf.Lerp(
-            ambientFloor,
-            1f,
-            targetAmbient
-        );
-
-        // --- 3. Skybox ---
-        if (RenderSettings.skybox != null)
+        // --- Sky ---
+        var sky = RenderSettings.skybox;
+        if (sky != null)
         {
-            float skyT = Mathf.InverseLerp(skyboxNightThreshold, skyboxDayThreshold, sunScale);
-            float skyExp = Mathf.Lerp(nightSkyExposure, 1.0f, skyT);
-            float skyAtmo = Mathf.Lerp(nightAtmosphericThickness, 1f, skyT);
-
-            // Reduce exposure further during night using nightProgress so the sky gets much darker
-            // as nightProgress approaches 1 (midnight). The factor 0.25f pushes full-night exposure
-            // well below the inspector `nightSkyExposure` so the sky doesn't remain too bright.
-            float finalSkyExp = Mathf.Lerp(skyExp, nightSkyExposure * 0.25f, nightProgress);
-
-            // Safety clamp to avoid completely zero exposure
-            finalSkyExp = Mathf.Max(finalSkyExp, 0.005f);
-
-            if (Mathf.Abs(finalSkyExp - _lastSkyExposure) > 0.001f)
-            {
-                RenderSettings.skybox.SetFloat("_Exposure", finalSkyExp);
-                RenderSettings.skybox.SetFloat("_AtmosphericThickness", skyAtmo);
-
-                _lastSkyExposure = finalSkyExp;
-            }
+            if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", _current.skyExposure);
+            if (sky.HasProperty("_SkyTint")) sky.SetColor("_SkyTint", _current.skyTint);
+            if (sky.HasProperty("_GroundColor")) sky.SetColor("_GroundColor", _current.skyGround);
         }
 
-        // --- 4. Primary sun swap (fires only once per transition) ---
-        // Switch based on actual sun position, not abstract curve
-        bool sunAboveHorizon = sun != null &&
-            Vector3.Dot(-sun.transform.forward, Vector3.up) > 0f;
-
-        bool wantSun = sunAboveHorizon;
+        // --- Main light: the moon takes over only once the sun light is off ---
+        bool wantSun = sun == null || elevation > sunOffElevation;
+        if (sky != null && sky.HasProperty("_SunDisk"))
+        {
+            // The sky draws its sun disk at the main light; for a moon low on the horizon it looked like a yellow sun.
+            if (_sunDiskMode < 0f) _sunDiskMode = sky.GetFloat("_SunDisk");
+            bool showDisk = wantSun;   // the night sky draws the moon (L4)
+            float disk = showDisk ? _sunDiskMode : 0f;
+            if (sky.GetFloat("_SunDisk") != disk) sky.SetFloat("_SunDisk", disk);
+        }
+        UpdateNightSky(elevation);
 
         if (wantSun != _sunIsActive)
         {
             _sunIsActive = wantSun;
             RenderSettings.sun = wantSun ? sun : moon;
-            DynamicGI.UpdateEnvironment();
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Default curves / gradients
-    // -------------------------------------------------------------------------
-
-    static Gradient DefaultSunGradient()
+    // ---------- Night sky (L4) ----------
+    // A large sphere around the camera with the Lostlight/NightSky shader (Assets/Resources): stars and a moon disk,
+    // added on top of the procedural sky after the opaque world, so terrain and trees hide it. Made at runtime and
+    // never saved in the scene. Public so the render tool can show it in Edit mode.
+    public void EnsureNightSky()
     {
-        Gradient g = new Gradient();
-        g.SetKeys(
-            new GradientColorKey[]
+        if (!nightSkyEnabled || _nightSky != null) return;
+        var shader = Resources.Load<Shader>("LostlightNightSky");
+        if (shader == null) { Debug.LogWarning("[SunlightControl] Night sky shader not found (Assets/Resources/LostlightNightSky.shader)."); return; }
+        _nightSkyMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        _nightSky = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        _nightSky.name = "NightSky (runtime)";
+        _nightSky.hideFlags = HideFlags.HideAndDontSave;
+        var col = _nightSky.GetComponent<Collider>();
+        if (col != null) { if (Application.isPlaying) Destroy(col); else DestroyImmediate(col); }
+        var r = _nightSky.GetComponent<MeshRenderer>();
+        r.sharedMaterial = _nightSkyMaterial;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.lightProbeUsage = LightProbeUsage.Off;
+        r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        PlaceNightSky();
+        UpdateNightSky(SunElevation(timeOfDay / 24f));
+    }
+
+    public void DestroyNightSky()
+    {
+        if (_nightSky != null) { if (Application.isPlaying) Destroy(_nightSky); else DestroyImmediate(_nightSky); }
+        if (_nightSkyMaterial != null) { if (Application.isPlaying) Destroy(_nightSkyMaterial); else DestroyImmediate(_nightSkyMaterial); }
+        _nightSky = null;
+        _nightSkyMaterial = null;
+    }
+
+    public void PlaceNightSky()
+    {
+        if (_nightSky == null) return;
+        var cam = Camera.main;
+        if (cam == null) return;
+        _nightSky.transform.position = cam.transform.position;
+        _nightSky.transform.localScale = Vector3.one * (cam.farClipPlane * 1.8f);   // the primitive has radius 0.5: 0.9 x far
+    }
+
+    void UpdateNightSky(float elevation)
+    {
+        if (_nightSkyMaterial == null) return;
+        float visibility = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightSkyStartElevation, nightSkyFullElevation, elevation));
+        _nightSky.SetActive(visibility > 0.001f);
+        _nightSkyMaterial.SetFloat("_Visibility", visibility);
+        _nightSkyMaterial.SetFloat("_StarAmount", starAmount);
+        _nightSkyMaterial.SetFloat("_StarSize", starSize);
+        _nightSkyMaterial.SetFloat("_StarBrightness", starBrightness);
+        _nightSkyMaterial.SetFloat("_MoonSize", moonSize);
+        _nightSkyMaterial.SetFloat("_MoonBrightness", moonBrightness);
+        _nightSkyMaterial.SetColor("_MoonColor", moonDiskColor);
+        if (moon != null) _nightSkyMaterial.SetVector("_MoonDir", -moon.transform.forward);
+    }
+
+    // Right-click the component header: puts the looks back to the values in the code (after the code's values change,
+    // an open scene keeps its own copy).
+    [ContextMenu("Reset Looks To Defaults")]
+    void ResetLooks()
+    {
+#if UNITY_EDITOR
+        UnityEditor.Undo.RecordObject(this, "Reset Looks To Defaults");
+#endif
+        looks = DefaultLooks();
+        if (Application.isPlaying) ApplyTimeImmediate(timeOfDay);
+    }
+
+    // Blends the two looks around this elevation (looks are ordered from the highest elevation to the lowest).
+    SkyLook EvaluateLooks(float elevation)
+    {
+        if (looks == null || looks.Length == 0) looks = DefaultLooks();
+        if (elevation >= looks[0].sunElevation) return looks[0];
+        for (int i = 0; i < looks.Length - 1; i++)
+        {
+            SkyLook a = looks[i], b = looks[i + 1];
+            if (elevation >= b.sunElevation)
             {
-            new GradientColorKey(new Color(0.08f, 0.1f, 0.2f), 0f),
-
-            new GradientColorKey(new Color(1f, 0.55f, 0.25f), 0.22f),
-
-            new GradientColorKey(new Color(1f, 1f, 1f), 0.5f),
-
-            new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0.78f),
-
-            new GradientColorKey(new Color(0.08f, 0.1f, 0.2f), 1f)
-            },
-            new GradientAlphaKey[]
-            {
-            new GradientAlphaKey(1f, 0f),
-            new GradientAlphaKey(1f, 1f)
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.sunElevation, b.sunElevation, elevation));
+                return Blend(a, b, t);
             }
-        );
-        return g;
+        }
+        return looks[looks.Length - 1];
     }
 
-    static AnimationCurve DefaultIntensityCurve()
+    static SkyLook Blend(SkyLook a, SkyLook b, float t) => new SkyLook
     {
-        return new AnimationCurve(
-            new Keyframe(0f, 0f),
-            new Keyframe(0.20f, 0.7f),
-            new Keyframe(0.5f, 1f),
-            new Keyframe(0.75f, 0.05f), // SUN DROPS FAST AFTER 18:00
-            new Keyframe(1f, 0f)
-        );
-    }
+        name = t < 0.5f ? a.name : b.name,
+        sunElevation = Mathf.Lerp(a.sunElevation, b.sunElevation, t),
+        sunColor = Color.Lerp(a.sunColor, b.sunColor, t),
+        sunIntensity = Mathf.Lerp(a.sunIntensity, b.sunIntensity, t),
+        moonColor = Color.Lerp(a.moonColor, b.moonColor, t),
+        moonIntensity = Mathf.Lerp(a.moonIntensity, b.moonIntensity, t),
+        ambientSky = Color.Lerp(a.ambientSky, b.ambientSky, t),
+        ambientEquator = Color.Lerp(a.ambientEquator, b.ambientEquator, t),
+        ambientGround = Color.Lerp(a.ambientGround, b.ambientGround, t),
+        fogColor = Color.Lerp(a.fogColor, b.fogColor, t),
+        fogDensity = Mathf.Lerp(a.fogDensity, b.fogDensity, t),
+        skyExposure = Mathf.Lerp(a.skyExposure, b.skyExposure, t),
+        skyTint = Color.Lerp(a.skyTint, b.skyTint, t),
+        skyGround = Color.Lerp(a.skyGround, b.skyGround, t),
+    };
 
-    static Gradient DefaultFogGradient()
+    // Starting values (PROPOSED). Day matches the look before L3 (measured on 2026-11-28: the ambient light the
+    // sky gave at 13:00, fog and sun as the old curves had them); the others are first guesses to tune.
+    // Sun elevation by clock: 13:00 75, 16:00 30, 17:00 15, 18:00 0, 19:00 -15, 20:00 -30 degrees.
+    public static SkyLook[] DefaultLooks() => new[]
     {
-        Gradient g = new Gradient();
-        g.SetKeys(
-            new GradientColorKey[]
-            {
-            new GradientColorKey(new Color(0.07f, 0.08f, 0.09f), 0f),   // midnight: dark
-            new GradientColorKey(new Color(0.55f, 0.42f, 0.28f), 0.22f), // sunrise: warm amber
-            new GradientColorKey(new Color(0.45f, 0.48f, 0.42f), 0.5f),  // midday: muted olive-grey, not white
-            new GradientColorKey(new Color(0.52f, 0.38f, 0.25f), 0.78f), // sunset: warm again
-            new GradientColorKey(new Color(0.07f, 0.08f, 0.09f), 1f)    // midnight: dark
-            },
-            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) }
-        );
-        return g;
-    }
-
-    static AnimationCurve DefaultFogDensityCurve()
-    {
-        return new AnimationCurve(
-            new Keyframe(0f, 0.002f),
-            new Keyframe(0.2f, 0.01f),
-            new Keyframe(0.5f, 0.0015f),
-            new Keyframe(0.8f, 0.01f),
-            new Keyframe(1f, 0.002f)
-        );
-    }
-
-    static Gradient DefaultMoonGradient()
-    {
-        Gradient g = new Gradient();
-        g.SetKeys(
-            new GradientColorKey[]
-            {
-                new GradientColorKey(new Color(0.6f, 0.65f, 0.8f), 0f),
-                new GradientColorKey(new Color(0.6f, 0.65f, 0.8f), 1f)
-            },
-            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) }
-        );
-        return g;
-    }
-
-    static AnimationCurve DefaultMoonIntensityCurve()
-    {
-        return new AnimationCurve(
-            new Keyframe(0f, 0.1f),     // early night already visible
-            new Keyframe(0.25f, 0.25f),
-            new Keyframe(0.5f, 0.45f),  // midnight strongest
-            new Keyframe(0.75f, 0.25f),
-            new Keyframe(1f, 0.1f)
-        );
-    }
+        new SkyLook { name = "Day", sunElevation = 30f,
+            sunColor = new Color(1f, 0.95f, 0.88f), sunIntensity = 0.95f,
+            moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
+            ambientSky = new Color(0.30f, 0.45f, 0.75f), ambientEquator = new Color(0.31f, 0.43f, 0.60f), ambientGround = new Color(0.19f, 0.19f, 0.41f),
+            fogColor = new Color(0.60f, 0.60f, 0.65f), fogDensity = 0.0045f,
+            skyExposure = 1f, skyTint = new Color(0.45f, 0.65f, 1f), skyGround = new Color(0.185f, 0.166f, 0.535f) },
+        new SkyLook { name = "Golden", sunElevation = 12f,
+            sunColor = new Color(1f, 0.78f, 0.55f), sunIntensity = 0.75f,
+            moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
+            ambientSky = new Color(0.27f, 0.35f, 0.55f), ambientEquator = new Color(0.38f, 0.36f, 0.42f), ambientGround = new Color(0.16f, 0.14f, 0.25f),
+            fogColor = new Color(0.62f, 0.55f, 0.52f), fogDensity = 0.006f,
+            skyExposure = 1f, skyTint = new Color(0.5f, 0.6f, 0.95f), skyGround = new Color(0.25f, 0.18f, 0.35f) },
+        new SkyLook { name = "Sunset", sunElevation = 0f,
+            sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0.4f,
+            moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
+            ambientSky = new Color(0.20f, 0.21f, 0.36f), ambientEquator = new Color(0.34f, 0.25f, 0.27f), ambientGround = new Color(0.10f, 0.08f, 0.13f),
+            fogColor = new Color(0.42f, 0.36f, 0.42f), fogDensity = 0.008f,
+            skyExposure = 0.7f, skyTint = new Color(0.8f, 0.42f, 0.6f), skyGround = new Color(0.20f, 0.13f, 0.25f) },
+        new SkyLook { name = "Blue hour", sunElevation = -14f,
+            sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0f,
+            moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0.2f,
+            ambientSky = new Color(0.20f, 0.24f, 0.38f), ambientEquator = new Color(0.16f, 0.18f, 0.28f), ambientGround = new Color(0.07f, 0.075f, 0.11f),
+            fogColor = new Color(0.12f, 0.15f, 0.26f), fogDensity = 0.010f,
+            skyExposure = 0.3f, skyTint = new Color(0.4f, 0.35f, 0.95f), skyGround = new Color(0.06f, 0.07f, 0.16f) },
+        // Night: owner's play-test 2026-11-28: a little less blue and very slightly more light than the first values
+        // (moon 0.3, ambient sky (0.08, 0.11, 0.22), fog (0.05, 0.07, 0.14), sky tint (0.25, 0.35, 0.9));
+        // then a slightly darker night sky (exposure 0.06, was 0.08); then, too dark in the forest to see the way:
+        // ambient about four times as bright (was sky (0.10, 0.12, 0.19), horizon (0.08, 0.09, 0.14), ground
+        // (0.035, 0.035, 0.055)) and moon 0.45 (was 0.33); Blue hour raised to stay brighter than the night.
+        new SkyLook { name = "Night", sunElevation = -28f,
+            sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0f,
+            moonColor = new Color(0.68f, 0.72f, 0.86f), moonIntensity = 0.45f,
+            ambientSky = new Color(0.22f, 0.24f, 0.32f), ambientEquator = new Color(0.17f, 0.18f, 0.24f), ambientGround = new Color(0.08f, 0.08f, 0.10f),
+            fogColor = new Color(0.06f, 0.07f, 0.11f), fogDensity = 0.012f,
+            skyExposure = 0.06f, skyTint = new Color(0.30f, 0.36f, 0.70f), skyGround = new Color(0.035f, 0.038f, 0.065f) },
+    };
 }

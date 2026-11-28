@@ -30,6 +30,11 @@ public class StalkerMove : MonoBehaviour
 
     // Read-only view of the current behaviour, for logging and debugging.
     public bool IsChasing => State.IsChasing;
+    // For the run log (D38): the flashlight beam is on it, and how far the stun has built up (0 to 1).
+    public bool LitByFlashlight => State.LitByFlashlight;
+    public float StunProgress => State.StunProgress;
+    // D39: the final ritual candle was taken; it hunts until the exorcism.
+    public bool InRitualEndgame => State.InEndgame;
     public bool IsSearching => State.IsSearching;
     public bool IsStunned => State.IsStunned;
     public bool IsAttacking => State.IsAttacking;
@@ -46,6 +51,10 @@ public class StalkerMove : MonoBehaviour
     public float bodyRadius = 0.6f;
     [Tooltip("Height (world metres) of that body, from the feet.")]
     public float bodyHeight = 3.5f;
+    [Tooltip("Height of the visible model, feet to the top of the head (metres at scale 1; scales like eyeHeight). " +
+             "The flashlight counts anywhere on it (D38). The model is about 6.5 m tall at scale 0.65, so 10.")]
+    public float modelHeight = 10f;
+    public float ModelHeightWorld => modelHeight * SizeScale;
 
     [Header("Movement")]
     [Tooltip("Unused since D36; kept for the serialized value. Replaced by patrolSpeed, searchSpeed and chaseSpeed.")]
@@ -107,6 +116,14 @@ public class StalkerMove : MonoBehaviour
 
     [Header("Memory")]
     public float chasePersistence = 2.5f;
+    [Tooltip("Endgame (D39): the chase is kept at least this long (seconds) without sensing the player, and until it reaches the last pulse; then it searches there until the next one.")]
+    public float endgameChasePersistence = 4f;
+    [Tooltip("Endgame (D39): a candle pulse heard within this distance (metres) of a hiding spot makes it check that spot.")]
+    public float endgamePulseSpotRadius = 5f;
+    [Tooltip("Endgame (D39): after a pulse it runs at hunt speed until it is this close (metres) to where it came from, then searches there.")]
+    public float endgameArriveDistance = 4f;
+    [Tooltip("Endgame (D39): ...or until this long (seconds) after the pulse, if it cannot get there.")]
+    public float endgamePulseChaseLimit = 20f;
 
 
     [Header("Modes (D34, PROPOSED values)")]
@@ -147,6 +164,25 @@ public class StalkerMove : MonoBehaviour
     public float followMaxHop = 25f;
     [Tooltip("Walking speed while stalking (m/s).")]
     public float stalkSpeed = 7f;
+    [Tooltip("Creep (2026-11-27): seen but not looked at for this long (seconds) while stalking, it creeps in towards strikeRange (PROPOSED value).")]
+    public float creepDelay = 3f;
+    [Tooltip("Creeping speed (m/s, PROPOSED value).")]
+    public float creepSpeed = 3f;
+    [Tooltip("Footsteps while creeping: noise radius (metres, what AIs hear) and volume multiplier (PROPOSED values).")]
+    public float creepFootstepNoise = 3f;
+    [Range(0f, 1f)] public float creepFootstepVolume = 0.1f;
+    [Tooltip("While stalking or creeping, footsteps are heard at their volume only within this distance (metres) of the listener (PROPOSED value)...")]
+    public float sneakFootstepFullDistance = 4f;
+    [Tooltip("...fading out to silence at this distance, whatever the audio source's rolloff (PROPOSED value). Not stalking: unchanged.")]
+    public float sneakFootstepSilentDistance = 10f;
+    [Tooltip("Occasional sounds while creeping, such as a branch snapping or leaves rustling. Empty: a footstep clip played low, as a placeholder.")]
+    public AudioClip[] creepSounds;
+    [Tooltip("Seconds between those sounds, at random between the two (PROPOSED values).")]
+    public float creepSoundIntervalMin = 4f;
+    public float creepSoundIntervalMax = 9f;
+    [Range(0f, 1f)] public float creepSoundVolume = 0.5f;
+    [Tooltip("Noise radius (metres) of such a sound, for anything listening (the Player AI).")]
+    public float creepSoundNoise = 15f;
     [Tooltip("Watches from cover this long (seconds, random between the two) before moving on.")]
     public float watchTimeMin = 4f;
     public float watchTimeMax = 8f;
@@ -184,6 +220,12 @@ public class StalkerMove : MonoBehaviour
     public float hidingSpotCheckDistance = 2f;
     [Tooltip("When a search starts, remembered spots (seen used before) within this distance of the last known position are checked first.")]
     public float rememberedSpotRadius = 25f;
+    [Tooltip("Scripted brain, on patrol or searching: a hiding spot it passes within this distance (metres) may be checked on the way (PROPOSED value).")]
+    public float passingSpotRadius = 12f;
+    [Tooltip("Chance (0 to 1) that it checks such a spot. Each spot is rolled once per pass (PROPOSED value).")]
+    [Range(0f, 1f)] public float passingSpotChance = 0.3f;
+    [Tooltip("Seconds before the same spot can be rolled again (PROPOSED value).")]
+    public float passingSpotCooldown = 120f;
 
     [Header("Patrol (dynamic around player)")]
     [Tooltip("All global candidate patrol points.")]
@@ -231,6 +273,8 @@ public class StalkerMove : MonoBehaviour
     public float attackHitAngle = 100f;
     [Tooltip("Pause after the swing (seconds) before it moves again.")]
     public float attackRecovery = 0.35f;
+    [Tooltip("After a swing that hits, it stays where it is this much longer (seconds), so the player can get the flashlight on it (PROPOSED value).")]
+    public float postHitPause = 1f;
     [Tooltip("Between swings, while the attack recharges, it keeps at least this far from the player (metres) instead of pressing into them (D38).")]
     public float standoffDistance = 3.2f;
     [Tooltip("Speed when backing off to that distance (m/s).")]
@@ -264,6 +308,10 @@ public class StalkerMove : MonoBehaviour
     public float stunAngle = 25f;
     public float stunMaxDistance = 20f;
     public float stunDurationRequired = 0.8f;
+    [Tooltip("Within this distance (metres) of the flashlight a shorter beam time is enough (D38): up close it is hard to hold the beam on it.")]
+    public float closeStunRange = 6f;
+    [Tooltip("Beam time (seconds) needed to stun it within closeStunRange.")]
+    public float closeStunTime = 0.35f;
 
 
     [Header("Player-activation options")]
@@ -302,6 +350,10 @@ public class StalkerMove : MonoBehaviour
     public AudioClip[] footstepSounds;
     public float stepInterval = 0.5f;
     [Range(0f, 1f)] public float footstepVolume = 0.8f;
+    [Tooltip("Footsteps and noises heard through terrain or cover (Obstacle Mask between the Stalker and the listener): volume multiplier.")]
+    [Range(0f, 1f)] public float occludedSoundVolume = 0.4f;
+    [Tooltip("Footsteps and noises heard through terrain or cover: low-pass cutoff (Hz), so they sound muffled.")]
+    public float occludedSoundCutoff = 1200f;
 
     // ---------- Layers ----------
 
@@ -391,5 +443,6 @@ public class StalkerMove : MonoBehaviour
 
     // Ritual (stage 4f, D32): stop the Stalker for good, then move it into the circle.
     public void Exorcise() => State.Exorcise();
+    public void BeginRitualEndgame() => State.BeginEndgame();
     public void PlaceForExorcism(Vector3 worldPosition) => State.PlaceForExorcism(worldPosition);
 }

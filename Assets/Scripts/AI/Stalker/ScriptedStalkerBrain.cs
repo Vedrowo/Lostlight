@@ -31,8 +31,27 @@ public class ScriptedStalkerBrain : IStalkerBrain
     public void Think(Transform player)
     {
         sawThisFrame = false;
+        actions.Creeping = false;   // set again below while it creeps
         var percept = default(StalkerPerception.PlayerPercept);
         bool perceived = owner.constantlySearchForTarget && Sense(out percept);
+
+        // Sensing the player ends a casual look at a passing spot (it now has something better to go on).
+        if (perceived && passingSpot != null)
+        {
+            if (memory.SuspectedSpot == passingSpot) memory.SuspectedSpot = null;
+            passingSpot = null;
+        }
+
+        // Endgame (D39): it hunts until the exorcism, towards what it last sensed, and never stalks or patrols.
+        if (state.InEndgame && !state.IsChasing && RitualSite.PlayerCanAct())
+        {
+            if (state.IsStalking) { passiveMove = StalkerActionKind.None; actions.ReleaseHold(); }
+            RunLog.Event("stalker.strike").Str("reason", "endgame").Num("dist", FlatDistanceTo(memory.LastSeenPosition)).Send();
+            memory.CheckedRememberedSpots = false;
+            var p = percept;
+            if (!perceived) p.CanHear = true;
+            state.EnterChase(perception.Player, p);
+        }
 
         if (state.IsStalking) PassiveThink(percept, perceived);
         else if (state.IsChasing) ActiveThink(percept, perceived);
@@ -63,6 +82,17 @@ public class ScriptedStalkerBrain : IStalkerBrain
         {
             // Heard: it knows where the noise came from (D22).
             memory.RecordSighting(percept.HeardPosition, Time.time);
+
+            // Endgame (D39): a candle pulse from a hiding spot gives the hiding player away.
+            if (state.InEndgame && percept.HeardKind == "candle_pulse" && memory.SuspectedSpot == null)
+            {
+                HidingSpot spot = NearestSpot(percept.HeardPosition, owner.endgamePulseSpotRadius);
+                if (spot != null)
+                {
+                    memory.SuspectedSpot = spot;
+                    RunLog.Event("stalker.pulse_spot").Str("spot", spot.Id).Send();
+                }
+            }
         }
 
         perception.LogSensesIfChanged(percept);
@@ -70,6 +100,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         if (percept.SawHideIn != null)
         {
             memory.SawPlayerHide(percept.SawHideIn);
+            passingSpot = null;   // now a real lead, not a casual look
             RunLog.Event("stalker.saw_hide").Str("spot", percept.SawHideIn.Id).Num("dist", percept.Distance).Send();
         }
         if (percept.RevealedHidden && memory.SuspectedSpot != null)
@@ -110,6 +141,15 @@ public class ScriptedStalkerBrain : IStalkerBrain
             return;
         }
 
+        // A hiding spot it passes close to is sometimes checked on the way (owner's to-do, 2026-11-27).
+        ConsiderPassingSpot();
+        if (memory.SuspectedSpot != null)
+        {
+            state.SetAction(StalkerMode.Neutral, StalkerActionKind.CheckSpot);
+            CheckSuspectedSpot();
+            return;
+        }
+
         state.SetAction(StalkerMode.Neutral, StalkerActionKind.Patrol);
         Patrol();
     }
@@ -132,13 +172,13 @@ public class ScriptedStalkerBrain : IStalkerBrain
             memory.CheckedRememberedSpots = false;
             state.EnterChase(perception.Player, percept);
         }
-        else if (state.IsChasing && !state.IsSearching && Time.time > memory.LastSeenTime + owner.chasePersistence)
+        else if (state.IsChasing && !state.IsSearching && Time.time > memory.LastSeenTime + ChasePersistence && ReachedLastKnownInEndgame())
         {
             state.LosePlayer(percept.Distance);
         }
 
         // Back to stalking when it only hears the player, from farther than huntRange, for a while.
-        if (perceived && !sawThisFrame && FlatDistanceTo(percept.HeardPosition) > owner.huntRange && !state.IsAttacking)
+        if (perceived && !sawThisFrame && FlatDistanceTo(percept.HeardPosition) > owner.huntRange && !state.IsAttacking && !state.InEndgame)
             heardOnlyTimer += Time.deltaTime;
         else if (sawThisFrame)
             heardOnlyTimer = 0f;
@@ -186,6 +226,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
                 memory.CheckedRememberedSpots = true;
                 memory.SuspectedSpot = NearestRememberedSpot(memory.LastSeenPosition);
             }
+            ConsiderPassingSpot();
             bool checkingSpot = memory.SuspectedSpot != null;
             if (checkingSpot)
                 CheckSuspectedSpot();
@@ -217,6 +258,8 @@ public class ScriptedStalkerBrain : IStalkerBrain
     bool tracking;              // lost sight and sound: hurrying to where the player was heading
     Vector3 trackPoint;
     bool trackArrived;
+    float unawareTimer;         // seen, and the player not looking at it (creep, 2026-11-27)
+    bool creeping;
 
     // Called whenever stalking starts.
     void BeginStalking()
@@ -226,6 +269,8 @@ public class ScriptedStalkerBrain : IStalkerBrain
         tracking = false;
         hasStand = false;
         lookedAtTimer = 0f;
+        unawareTimer = 0f;
+        creeping = false;
         nextReplanTime = 0f;
         nextNoiseTime = Time.time + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax) * 0.5f;
         knownCandlesPlaced = RitualSite.Current != null ? RitualSite.Current.PlacedCount : 0;
@@ -311,6 +356,33 @@ public class ScriptedStalkerBrain : IStalkerBrain
             passiveMove = StalkerActionKind.Follow;
             state.SetAction(StalkerMode.Passive, passiveMove);
             return;
+        }
+
+        // Creep (owner's request, 2026-11-27): watching the player while they do not look its way, it creeps in
+        // until the close_unaware strike can fire (strikeRange). Being looked at withdraws it as before (above);
+        // losing sight of them ends the creep. Without this, the follow band (20 to 35 m) kept it outside
+        // strikeRange (15 m), so an unaware player standing near cover was only struck on patience.
+        if (sawThisFrame) unawareTimer = percept.PlayerLooking ? 0f : unawareTimer + Time.deltaTime;
+        else if (Time.time - memory.LastSeenTime > 1f) unawareTimer = 0f;
+        if (!creeping && sawThisFrame && passiveMove != StalkerActionKind.Withdraw
+            && unawareTimer >= owner.creepDelay && dist > owner.strikeRange)
+        {
+            creeping = true;
+            actions.ReleaseHold();
+            RunLog.Event("stalker.creep").Num("dist", dist).Send();
+        }
+        if (creeping)
+        {
+            if (unawareTimer <= 0f || passiveMove == StalkerActionKind.Withdraw)
+                creeping = false;
+            else
+            {
+                actions.WalkTo(believed, owner.creepSpeed);
+                actions.Creeping = true;
+                passiveMove = StalkerActionKind.Follow;
+                state.SetAction(StalkerMode.Passive, passiveMove);
+                return;
+            }
         }
 
         switch (passiveMove)
@@ -407,6 +479,8 @@ public class ScriptedStalkerBrain : IStalkerBrain
             hasStand = true;
         }
         passiveMove = StalkerActionKind.Withdraw;
+        creeping = false;
+        unawareTimer = 0f;
         lastWithdrawTime = Time.time;
         actions.ReleaseHold();
         RunLog.Event("stalker.withdraw").Vec("to", standPoint).Send();
@@ -485,16 +559,72 @@ public class ScriptedStalkerBrain : IStalkerBrain
     {
         HidingSpot spot = memory.SuspectedSpot;
         Vector3 point = actions.SearchPointFor(spot);
-        actions.RunTo(point);
+        bool passing = spot == passingSpot;
+        if (passing) actions.WalkTo(point, owner.searchSpeed);   // a casual look on the way: it walks
+        else actions.RunTo(point);
 
         Vector3 flat = point - owner.transform.position;
         flat.y = 0f;
-        if (flat.magnitude <= owner.hidingSpotCheckDistance)
+        bool arrived = flat.magnitude <= owner.hidingSpotCheckDistance;
+        if (arrived || (passing && Time.time > passingDeadline))
         {
-            RunLog.Event("stalker.spot_checked").Str("spot", spot.Id).Bool("found", false).Send();
+            RunLog.Event("stalker.spot_checked").Str("spot", spot.Id).Bool("found", false).Bool("reached", arrived).Send();
             memory.SuspectedSpot = null;
+            passingSpot = null;
             actions.ResetSearchTimer();
         }
+    }
+
+    // On patrol or searching (owner's to-do, 2026-11-27): a hiding spot within passingSpotRadius is rolled once
+    // per pass, and with passingSpotChance it goes to look. It uses only where the spots are (map knowledge),
+    // never whether the player is in one: arriving reveals a hidden player like any other check.
+    // Its own random generator, so the other random choices (patrol, search points) are not shifted.
+    readonly System.Random passingRng = new System.Random(0x5107);
+    readonly System.Collections.Generic.Dictionary<HidingSpot, float> passingRolled = new System.Collections.Generic.Dictionary<HidingSpot, float>();
+    HidingSpot passingSpot;
+    float passingDeadline;
+
+    void ConsiderPassingSpot()
+    {
+        if (memory.SuspectedSpot != null) return;
+        passingSpot = null;
+        if (owner.passingSpotChance <= 0f) return;
+        foreach (var spot in HidingSpotRegistry.All)
+        {
+            if (spot == null || spot.FlatDistance(owner.transform.position) > owner.passingSpotRadius) continue;
+            if (passingRolled.TryGetValue(spot, out float last) && Time.time < last + owner.passingSpotCooldown) continue;
+            passingRolled[spot] = Time.time;
+            if (passingRng.NextDouble() >= owner.passingSpotChance) continue;
+
+            memory.SuspectedSpot = spot;
+            passingSpot = spot;
+            float dist = FlatDistanceTo(actions.SearchPointFor(spot));
+            passingDeadline = Time.time + dist / Mathf.Max(0.5f, owner.searchSpeed) * 2f + 5f;
+            RunLog.Event("stalker.passing_spot").Str("spot", spot.Id).Num("dist", dist).Send();
+            return;
+        }
+    }
+
+    // Endgame (D39): it runs all the way to the last pulse (or sighting) at hunt speed before it starts searching
+    // there; outside the endgame this is always true.
+    bool ReachedLastKnownInEndgame() =>
+        !state.InEndgame || FlatDistanceTo(memory.LastSeenPosition) <= owner.endgameArriveDistance
+        || Time.time > memory.LastSeenTime + owner.endgamePulseChaseLimit;
+
+    float ChasePersistence => state.InEndgame ? Mathf.Max(owner.chasePersistence, owner.endgameChasePersistence) : owner.chasePersistence;
+
+    // The closest hiding spot within maxDistance of a position, or null.
+    static HidingSpot NearestSpot(Vector3 position, float maxDistance)
+    {
+        HidingSpot best = null;
+        float bestDistance = maxDistance;
+        foreach (var spot in HidingSpotRegistry.All)
+        {
+            if (spot == null) continue;
+            float d = spot.FlatDistance(position);
+            if (d <= bestDistance) { best = spot; bestDistance = d; }
+        }
+        return best;
     }
 
     // The closest spot the player was seen using before, within rememberedSpotRadius of the position.

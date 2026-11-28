@@ -9,6 +9,10 @@ using UnityEngine;
 // - Using the circle places one carried candle on the next free slot.
 // - When every slot has a candle, the Stalker is stopped at once, the candles light one after another,
 //   the Stalker is moved into the circle and exorcised (StalkerExorcismEffect), and the truck unlocks.
+// - Each pickup makes a ritual sound the Stalker can hear (D39): louder and closer to the player with each candle.
+// - The final pickup starts the endgame (D39): the Stalker hunts until the exorcism, and the candles the player
+//   still carries pulse every few seconds, so it keeps finding them. It still only hears noises; it is never told
+//   where the player is.
 // Setup: Lostlight > Ritual > Set Up Ritual Site (on the circle) and Make Ritual Candles From Selection.
 public class RitualSite : Interactable
 {
@@ -42,6 +46,20 @@ public class RitualSite : Interactable
     [Tooltip("Noise radius (metres) when a candle is placed; 0 = silent. PROPOSED value.")]
     public float placeNoise = 20f;
 
+    [Header("Candle ping (D39, PROPOSED values)")]
+    [Tooltip("Noise radius (metres) of the 1st, 2nd and 3rd pickup. The Stalker hears it like any noise (half as far through terrain or obstacles).")]
+    public float[] pickupPingRadius = { 300f, 450f, 800f };
+    [Tooltip("How far (metres) from the player each pickup's noise is placed, in a random direction: the Stalker only learns roughly where.")]
+    public float[] pickupPingOffset = { 25f, 15f, 5f };
+
+    [Header("Endgame (D39, PROPOSED values)")]
+    [Tooltip("After the final pickup, until the ritual starts: seconds between candle pulses.")]
+    public float endgamePulseInterval = 10f;
+    [Tooltip("Noise radius (metres) of a pulse.")]
+    public float endgamePulseRadius = 800f;
+    [Tooltip("How far (metres) from the player a pulse is placed, in a random direction.")]
+    public float endgamePulseOffset = 3f;
+
     [Header("Flame look")]
     [Tooltip("Particle material for the flames (Lostlight > Ritual > Set Up Ritual Site creates one). Keeps the shader in builds.")]
     public Material flameMaterial;
@@ -59,6 +77,11 @@ public class RitualSite : Interactable
     public bool Started { get; private set; }   // all candles placed; the ceremony runs
     public bool Lit { get; private set; }
     public bool Complete { get; private set; }  // the Stalker is gone; the truck is unlocked
+    public bool Endgame { get; private set; }   // the final candle was picked up (D39)
+
+    System.Random pingRng;      // own generator, so UnityEngine.Random (and the Stalker traces) is not affected
+    float nextPulseTime;
+    PlayerMovement player;
 
     public override string InteractionKind => "ritual_site";
 
@@ -225,6 +248,50 @@ public class RitualSite : Interactable
             .Int("found", FoundCount)
             .Vec("p_pos", playerPosition)
             .Send();
+
+        // The pickup is heard (D39): louder and closer to the player with each candle.
+        int i = Mathf.Max(FoundCount - 1, 0);
+        float radius = PickFrom(pickupPingRadius, i);
+        float offset = PickFrom(pickupPingOffset, i);
+        Ping(playerPosition, radius, offset, "candle_ping");
+
+        if (!Endgame && FoundCount >= SlotCount && SlotCount > 0)
+            StartEndgame();
+    }
+
+    static float PickFrom(float[] values, int i) =>
+        values != null && values.Length > 0 ? values[Mathf.Min(i, values.Length - 1)] : 0f;
+
+    // ---------- Endgame (D39) ----------
+
+    void StartEndgame()
+    {
+        Endgame = true;
+        nextPulseTime = Time.time + endgamePulseInterval;
+        RunLog.Event("ritual.endgame").Int("carried", carried.Count).Int("placed", placed.Count).Send();
+        Debug.Log("[Ritual] Final candle taken: the Stalker hunts until the exorcism.");
+        var stalker = FindAnyObjectByType<StalkerMove>();
+        if (stalker != null) stalker.BeginRitualEndgame();
+    }
+
+    void Update()
+    {
+        if (!Endgame || Started || Time.time < nextPulseTime) return;
+        nextPulseTime = Time.time + endgamePulseInterval;
+        if (!PlayerCanAct()) return;
+        if (player == null) player = FindAnyObjectByType<PlayerMovement>();
+        if (player != null) Ping(player.transform.position, endgamePulseRadius, endgamePulseOffset, "candle_pulse");
+    }
+
+    // A ritual noise near the player: somewhere within `offset` metres of them, in a random direction.
+    void Ping(Vector3 playerPosition, float radius, float offset, string kind)
+    {
+        if (radius <= 0f) return;
+        if (pingRng == null) pingRng = new System.Random(Seed ^ 0x2a5f);
+        float angle = (float)(pingRng.NextDouble() * System.Math.PI * 2.0);
+        float dist = offset * Mathf.Sqrt((float)pingRng.NextDouble());
+        Vector3 pos = playerPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * dist;
+        NoiseSystem.Emit(pos, radius, NoiseSource.Player, kind, ignoresCover: true);   // a ritual sound: hills do not halve it (2026-11-28)
     }
 
     public override void Interact(PlayerInteractor interactor)

@@ -67,6 +67,33 @@ public class SightTests
     }
 
     [Test]
+    public void Flashlight_CountsOnTheBodysEdge_NotOnlyItsCentre()
+    {
+        // D38: a 58 degree spot (the scene's flashlight) aimed 33 degrees beside a body part 1.5 m away,
+        // 0.4 m wide: the centre is outside the cone (29 degrees), but the beam reaches its edge (15 degrees).
+        Vector3 light = new Vector3(0f, 1.7f, 0f);
+        Vector3 part = light + Quaternion.Euler(0f, 33f, 0f) * Vector3.forward * 1.5f;
+        Assert.IsFalse(StalkerPerception.BeamOn(light, Vector3.forward, 58f, 25f, part, 0), "the centre alone is outside the cone");
+        Assert.IsTrue(StalkerPerception.BeamOn(light, Vector3.forward, 58f, 25f, part, 0, 0.4f), "the body's edge is in it");
+        // Far away the same width adds almost nothing: 33 degrees off at 20 m still misses.
+        Vector3 far = light + Quaternion.Euler(0f, 33f, 0f) * Vector3.forward * 20f;
+        Assert.IsFalse(StalkerPerception.BeamOn(light, Vector3.forward, 58f, 25f, far, 0, 0.4f), "far away it still has to be aimed");
+    }
+
+    [Test]
+    public void Flashlight_UpClose_CountsOnTheFaceOfTheTallModel()
+    {
+        // Owner's run log 20261127-183915: 3 m away, aiming 60 degrees up at the face of a 6.5 m model.
+        // Body points only up to the 2.6 m eye height missed; the whole model counts.
+        Vector3 light = new Vector3(0f, 1.6f, 0f);
+        Vector3 aim = Quaternion.Euler(-60f, 0f, 0f) * Vector3.forward;
+        Vector3 feet = new Vector3(0f, 0f, 3f);
+        Assert.IsFalse(StalkerPerception.BeamOnBody(light, aim, 58f, 25f, feet, 2.6f, 0.39f, 0), "up to the eye height only");
+        Assert.IsTrue(StalkerPerception.BeamOnBody(light, aim, 58f, 25f, feet, 6.5f, 0.39f, 0), "the whole visible model");
+        Assert.IsFalse(StalkerPerception.BeamOnBody(light, Vector3.down, 58f, 25f, feet, 6.5f, 0.39f, 0), "at the ground it still misses");
+    }
+
+    [Test]
     public void CloseUp_TheHighEyeLooksOverTheRock()
     {
         // Crouched behind the rock, but the Stalker stands right at its other side: its 4 m eye looks down over it.

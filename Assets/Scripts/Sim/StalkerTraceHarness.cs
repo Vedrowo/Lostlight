@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -35,6 +36,8 @@ public class StalkerTraceHarness : MonoBehaviour
     int phase;
     float phaseStartTime;
     float escapeSequenceSince = -1f;
+    float wobbleStart;
+    int pickupsDone;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -58,9 +61,11 @@ public class StalkerTraceHarness : MonoBehaviour
     //            the opening look-at and look-away phases remain but no longer wake it.)
     // "lose":    detection, then the player is moved out of sight and hearing range.
     // "contact": like default but the player keeps the real controller, standing still; catch, then hits.
+    // "blind":   like contact, but after waking the flashlight stays on the Stalker's middle; only once it is within 3 m, aimed with a human-like wobble; checks the close stun (D38).
     // "noise":   approach the Stalker from behind crouching, stand still, then walk; checks hearing (D22).
     // "stalk":   stand 45 m in front of it, look at it briefly, then look away; checks Passive mode (D34).
     // "strafe":  walk sideways in front of it, switching every 1.5 s; checks the aimed attack (D36).
+    // "endgame": stand still 150 m behind it; three candles are picked up 8 s apart; checks the pings and the endgame hunt (D39).
     // "flee":    stand 45 m in front of it while it stalks, then sprint away; checks tracking.
     // "fly":     debug flight (double-tap Jump): rise, fly forward, stop, fall (Editor and development builds).
     // "battery": flashlight on until the battery runs out, a refused switch-on, then a switch-on after recharging.
@@ -191,6 +196,37 @@ public class StalkerTraceHarness : MonoBehaviour
             return;
         }
 
+        if (scenario == "endgame")
+        {
+            // Candle pings and the endgame (D39): the player stands still 150 m from the Stalker towards the middle
+            // of the map, out of sight; the harness picks up the run's three candles at 4 s, 12 s and 20 s (not placing them).
+            if (phase == 0)
+            {
+                scripted = new ScriptedInputSource("bot:harness");
+                player.InputRouter.SetSource(scripted);
+                Vector3 toMiddle = new Vector3(230f, 0f, -200f) - stalker.transform.position; toMiddle.y = 0f;
+                Place(stalker.transform.position + toMiddle.normalized * 150f);
+                phase = 1;
+            }
+            scripted.Move = Vector2.zero;
+            scripted.Sprint = false;
+            var site = RitualSite.Current;
+            if (site != null && !inCapture && pickupsDone < 3 && Time.time >= 4f + 8f * pickupsDone)
+            {
+                var candles = new List<RitualCandle>(FindObjectsByType<RitualCandle>(FindObjectsSortMode.None));
+                candles.Sort((x, y) => string.CompareOrdinal(x.Id, y.Id));
+                foreach (var c in candles)
+                {
+                    if (!c.CanInteract) continue;
+                    c.gameObject.SetActive(false);
+                    site.PickUp(c, player.transform.position);
+                    break;
+                }
+                pickupsDone++;
+            }
+            return;
+        }
+
         if (scenario == "flee")
         {
             // Tracking (D34 M3 follow-up): the player stands 45 m in front of the Stalker (it starts stalking),
@@ -262,7 +298,7 @@ public class StalkerTraceHarness : MonoBehaviour
             return;
         }
 
-        if (scenario == "contact")
+        if (scenario == "contact" || scenario == "blind")
         {
             // The player keeps the real controller (standing still through ScriptedInputSource) and lets
             // the Stalker come to them: first catch, then, after waking, hits until death.
@@ -291,6 +327,22 @@ public class StalkerTraceHarness : MonoBehaviour
                     break;
                 case 2:
                     if (!inCapture) StepIntoView();
+                    if (scenario == "blind" && !inCapture)
+                    {
+                        // After waking: once it is already on the player (within 3 m), light on and kept on its middle.
+                        Vector3 gap = stalker.transform.position - player.transform.position; gap.y = 0f;
+                        if (flashlight != null && gap.magnitude < 3f) flashlight.enabled = true;
+                        if (flashlight != null && flashlight.enabled)
+                        {
+                            // Aim like a person under attack: on its middle, wobbling +-35 degrees sideways and
+                            // +-15 degrees up and down (the owner's run log, 2026-11-27, showed 5 to 30 degrees off sideways).
+                            Vector3 to = stalker.transform.position + Vector3.up * (stalker.EyeHeightWorld * 0.55f) - playerCam.transform.position;
+                            float wt = Time.time - wobbleStart;
+                            Quaternion wobble = Quaternion.Euler(15f * Mathf.Sin(wt * 2f * Mathf.PI / 0.9f), 35f * Mathf.Sin(wt * 2f * Mathf.PI / 1.3f), 0f);
+                            if (to.sqrMagnitude > 0.01f) playerCam.SetRotation(Quaternion.LookRotation(to) * wobble);
+                        }
+                        else wobbleStart = Time.time;
+                    }
                     break;
             }
             return;
@@ -545,6 +597,16 @@ public class StalkerTraceHarness : MonoBehaviour
         if (playerHealth != null) sb.Append(" hp=").Append(playerHealth.CurrentHealth);
         sb.Append(" p=").Append(V(player.transform.position));
         sb.Append(" light=").Append(B(flashlight != null && flashlight.enabled));
+        if (scenario == "blind" && flashlight != null)
+        {
+            // Beam angle to the Stalker's middle and head (degrees), for the close-stun check.
+            Vector3 o = flashlight.transform.position;
+            Vector3 mid = stalker.transform.position + Vector3.up * (stalker.EyeHeightWorld * 0.55f);
+            Vector3 head = stalker.transform.position + Vector3.up * stalker.EyeHeightWorld;
+            sb.Append(" bmid=").Append(F(Vector3.Angle(flashlight.transform.forward, mid - o), 1));
+            sb.Append(" bhead=").Append(F(Vector3.Angle(flashlight.transform.forward, head - o), 1));
+            sb.Append(" spot=").Append(F(flashlight.spotAngle, 1));
+        }
         WriteLineAndAdvance(TotalFrames);
     }
 

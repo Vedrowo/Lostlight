@@ -67,6 +67,7 @@ Inside Passive: when the player looks at it for about 0.5 s, it Withdraws. If th
 - `StalkerMove`: new tuning fields (ranges, patience, noise cooldown, follow distance). The serialized fields it has today stay; the activation ones become unused.
 - Trace harness: scenarios no longer wait for activation. Baselines recorded again.
 - Stage 7 impact: the learned brain's actions are these moves; mode masks keep its choices meaningful.
+- Endgame (D39): `StalkerState.InEndgame` is a game-phase fact given to both brains. PROPOSED for stage 7: an observation for the learned brain, and while it is set the Neutral and Passive moves are masked out, so it can only hunt.
 
 ## 8. Steps (each ends with tests, traces and docs; the owner play-tests between steps)
 
