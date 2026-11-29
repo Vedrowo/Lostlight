@@ -133,6 +133,15 @@ public class StalkerActions
         agent.SetDestination(position);
     }
 
+    // The nearest point on the Stalker's NavMesh within 4 m of a wanted point (the stun evade's flank point).
+    public bool TryNavPoint(Vector3 wanted, out Vector3 point)
+    {
+        point = wanted;
+        if (!NavMesh.SamplePosition(wanted, out NavMeshHit hit, 4f, StalkerNavFilter)) return false;
+        point = hit.position;
+        return true;
+    }
+
     // Hunt movement (D36): chase speed, strong acceleration and turning, braking at the destination.
     void HuntSteering()
     {

@@ -28,7 +28,8 @@ public enum StalkerActionKind
     // Active
     Chase,
     Attack,
-    SearchLastKnown
+    SearchLastKnown,
+    Evade      // 2026-11-28: lit from beyond stun range, it cuts to the side and comes in from the flank
 }
 
 public static class StalkerActionCatalogue
@@ -37,7 +38,7 @@ public static class StalkerActionCatalogue
     {
         { StalkerMode.Neutral, new[] { StalkerActionKind.Patrol, StalkerActionKind.Investigate, StalkerActionKind.Search, StalkerActionKind.CheckSpot } },
         { StalkerMode.Passive, new[] { StalkerActionKind.Follow, StalkerActionKind.Watch, StalkerActionKind.MakeNoise, StalkerActionKind.Withdraw } },
-        { StalkerMode.Active,  new[] { StalkerActionKind.Chase, StalkerActionKind.Attack, StalkerActionKind.SearchLastKnown, StalkerActionKind.CheckSpot } },
+        { StalkerMode.Active,  new[] { StalkerActionKind.Chase, StalkerActionKind.Attack, StalkerActionKind.SearchLastKnown, StalkerActionKind.CheckSpot, StalkerActionKind.Evade } },
     };
 
     // The moves a brain may choose in this mode.

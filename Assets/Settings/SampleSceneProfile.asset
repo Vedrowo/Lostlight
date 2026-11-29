@@ -80,7 +80,7 @@ MonoBehaviour:
     m_Value: 0
   density:
     m_OverrideState: 1
-    m_Value: 0.2
+    m_Value: 0.4
   attenuationDistance:
     m_OverrideState: 1
     m_Value: 256
@@ -101,7 +101,7 @@ MonoBehaviour:
     m_Value: 0.11
   tint:
     m_OverrideState: 1
-    m_Value: {r: 2, g: 2, b: 2, a: 1}
+    m_Value: {r: 1.3041189, g: 1.3041189, b: 1.3041189, a: 1}
   enableAdditionalLightsContribution:
     m_OverrideState: 1
     m_Value: 1
@@ -179,7 +179,7 @@ MonoBehaviour:
       m_RotationOrder: 4
   shapeFactor:
     m_OverrideState: 1
-    m_Value: 0.864
+    m_Value: 0.84
   shapeScale:
     m_OverrideState: 1
     m_Value: 5
@@ -276,13 +276,13 @@ MonoBehaviour:
     m_Value: 2000
   shapeOffset:
     m_OverrideState: 1
-    m_Value: {x: 2.24, y: 0, z: 0}
+    m_Value: {x: 0.18, y: 0, z: 0}
   earthCurvature:
     m_OverrideState: 1
     m_Value: 1
   globalSpeed:
     m_OverrideState: 1
-    m_Value: 100
+    m_Value: 25
   globalOrientation:
     m_OverrideState: 1
     m_Value: 0

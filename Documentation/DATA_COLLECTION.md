@@ -83,6 +83,8 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.strike` | `ScriptedStalkerBrain` | `reason` (`too_close`, `fleeing`, `close_unaware`, `open_ground`, `patience`, `ritual`, `looked_at_again`, `endgame` since D39), `dist` (to the believed player position); Passive to Active |
 | `stalker.withdraw` | `ScriptedStalkerBrain` | `to`; withdrawing after being looked at |
 | `stalker.creep` | `ScriptedStalkerBrain` | `dist`; watching a player who does not look its way, it starts creeping in (2026-11-27). Its sounds are `noise` events of kind `stalker_footstep_creep` and `stalker_creep_snap` |
+| `stalker.evade` | `ScriptedStalkerBrain` | `dist`, `side` (`left` or `right`, as the player looks at it), `to`; hunting, the beam landed on it from beyond the stun range and it cuts to the flank (D42, 2026-11-28) |
+| `stalker.evade_end` | `ScriptedStalkerBrain` | `reason`: `reached` (the flank point), `timeout` (`evadeMaxTime`) or `attack`; back to the plain chase |
 | `stalker.stalk_noise` | `ScriptedStalkerBrain` | `dist`; the deliberate noise (noise kind `stalker_snap`) |
 | `stalker.move` | `StalkerState.SetAction` | `mode`, `from`, `to` (move names such as `patrol`, `chase`, `check_spot`, `search_last_known`, `none`); move change (D34) |
 | `stalker.patrol_zone` | `ScriptedStalkerBrain.Patrol` | `zone`, `from`, `age` (seconds since last checked, -1 if never); a new patrol visit (stage 4g) |

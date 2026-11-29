@@ -92,6 +92,16 @@ public class SunlightControl : MonoBehaviour
     public float moonBrightness = 2f;
     public Color moonDiskColor = new Color(0.92f, 0.94f, 1f);
 
+    [Header("Cloud lighting by day and night (L5, PROPOSED values)")]
+    [Tooltip("Overrides the Volumetric Clouds light dimmers of the global volume through a runtime volume (never saved). " +
+             "Day values apply above the night sky start elevation, night values below the full elevation, blended between.")]
+    public bool driveCloudLighting = true;
+    [Range(0f, 2f)] public float cloudDayAmbientDimmer = 2f;
+    [Range(0f, 2f)] public float cloudDaySunDimmer = 2f;
+    [Range(0f, 2f)] public float cloudNightAmbientDimmer = 0.5f;
+    [Tooltip("At night the main light is the moon.")]
+    [Range(0f, 2f)] public float cloudNightMoonDimmer = 1f;
+
     [Header("Debug")]
     [Tooltip("Print the time and light values to the console once per second.")]
     public bool debugLog = false;
@@ -124,6 +134,9 @@ public class SunlightControl : MonoBehaviour
     SkyLook _current;
     GameObject _nightSky;
     Material _nightSkyMaterial;
+    GameObject _cloudVolumeObject;
+    VolumeProfile _cloudProfile;
+    VolumetricClouds _cloudOverride;
 
     void Awake()
     {
@@ -149,11 +162,11 @@ public class SunlightControl : MonoBehaviour
         if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SunDisk"))
             _sunDiskMode = RenderSettings.skybox.GetFloat("_SunDisk");
 
-        if (Application.isPlaying) EnsureNightSky();
+        if (Application.isPlaying) { EnsureNightSky(); EnsureSkyVolume(); }
         ApplyTimeImmediate(timeOfDay);
     }
 
-    void OnDestroy() => DestroyNightSky();
+    void OnDestroy() { DestroyNightSky(); DestroySkyVolume(); }
 
     // The night sky sphere follows the camera (after the camera has moved this frame).
     void LateUpdate() => PlaceNightSky();
@@ -304,12 +317,51 @@ public class SunlightControl : MonoBehaviour
             if (sky.GetFloat("_SunDisk") != disk) sky.SetFloat("_SunDisk", disk);
         }
         UpdateNightSky(elevation);
+        UpdateSkyVolume(elevation);
 
         if (wantSun != _sunIsActive)
         {
             _sunIsActive = wantSun;
             RenderSettings.sun = wantSun ? sun : moon;
         }
+    }
+
+    // ---------- Cloud lighting (L5) ----------
+    // The global volume's clouds take sun and ambient light at dimmer 2 (the owner's look by day), which made them
+    // glow under the moon and the raised night ambient. A runtime global volume with a high priority overrides only
+    // the two dimmers, so the profile asset is never changed. Public so the render tool can use it in Edit mode.
+    public void EnsureSkyVolume()
+    {
+        if (!driveCloudLighting || _cloudVolumeObject != null) return;
+        _cloudProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+        _cloudProfile.hideFlags = HideFlags.HideAndDontSave;
+        _cloudOverride = _cloudProfile.Add<VolumetricClouds>();
+        _cloudOverride.ambientLightProbeDimmer.overrideState = true;
+        _cloudOverride.sunLightDimmer.overrideState = true;
+        _cloudVolumeObject = new GameObject("SkyVolume (runtime)") { hideFlags = HideFlags.HideAndDontSave };
+        var volume = _cloudVolumeObject.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = 100f;
+        volume.sharedProfile = _cloudProfile;
+        UpdateSkyVolume(SunElevation(timeOfDay / 24f));
+    }
+
+    public void DestroySkyVolume()
+    {
+        if (_cloudVolumeObject != null) { if (Application.isPlaying) Destroy(_cloudVolumeObject); else DestroyImmediate(_cloudVolumeObject); }
+        if (_cloudProfile != null) { if (Application.isPlaying) Destroy(_cloudProfile); else DestroyImmediate(_cloudProfile); }
+        _cloudVolumeObject = null;
+        _cloudProfile = null;
+        _cloudOverride = null;
+    }
+
+    // Same fade as the stars: day values until the night sky starts, night values once it is fully there.
+    void UpdateSkyVolume(float elevation)
+    {
+        if (_cloudOverride == null) return;
+        float night = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightSkyStartElevation, nightSkyFullElevation, elevation));
+        _cloudOverride.ambientLightProbeDimmer.value = Mathf.Lerp(cloudDayAmbientDimmer, cloudNightAmbientDimmer, night);
+        _cloudOverride.sunLightDimmer.value = Mathf.Lerp(cloudDaySunDimmer, cloudNightMoonDimmer, night);
     }
 
     // ---------- Night sky (L4) ----------
@@ -421,40 +473,46 @@ public class SunlightControl : MonoBehaviour
     // Sun elevation by clock: 13:00 75, 16:00 30, 17:00 15, 18:00 0, 19:00 -15, 20:00 -30 degrees.
     public static SkyLook[] DefaultLooks() => new[]
     {
+        // Sky tint (2026-11-29): the procedural sky scatters a colour more the higher its tint is above 0.5. A strong blue
+        // with green above 0.5 left a yellow-green band along the horizon (the long path there loses the blue first), so the
+        // tints stay near grey with only a little more blue; renders ml/runs/lighting/tint_probe (set B).
         new SkyLook { name = "Day", sunElevation = 30f,
             sunColor = new Color(1f, 0.95f, 0.88f), sunIntensity = 0.95f,
             moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
             ambientSky = new Color(0.30f, 0.45f, 0.75f), ambientEquator = new Color(0.31f, 0.43f, 0.60f), ambientGround = new Color(0.19f, 0.19f, 0.41f),
-            fogColor = new Color(0.60f, 0.60f, 0.65f), fogDensity = 0.0045f,
-            skyExposure = 1f, skyTint = new Color(0.45f, 0.65f, 1f), skyGround = new Color(0.185f, 0.166f, 0.535f) },
+            fogColor = new Color(0.50f, 0.56f, 0.66f), fogDensity = 0.002f,   // was (0.60, 0.60, 0.65), 0.0045: far mountains white (owner, 2026-11-29)
+            skyExposure = 1f, skyTint = new Color(0.5f, 0.55f, 0.75f), skyGround = new Color(0.185f, 0.166f, 0.535f) },   // tint was (0.45, 0.65, 1): green horizon
         new SkyLook { name = "Golden", sunElevation = 12f,
             sunColor = new Color(1f, 0.78f, 0.55f), sunIntensity = 0.75f,
             moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
             ambientSky = new Color(0.27f, 0.35f, 0.55f), ambientEquator = new Color(0.38f, 0.36f, 0.42f), ambientGround = new Color(0.16f, 0.14f, 0.25f),
-            fogColor = new Color(0.62f, 0.55f, 0.52f), fogDensity = 0.006f,
-            skyExposure = 1f, skyTint = new Color(0.5f, 0.6f, 0.95f), skyGround = new Color(0.25f, 0.18f, 0.35f) },
+            fogColor = new Color(0.55f, 0.50f, 0.50f), fogDensity = 0.003f,   // was (0.62, 0.55, 0.52), 0.006
+            skyExposure = 1f, skyTint = new Color(0.55f, 0.55f, 0.75f), skyGround = new Color(0.25f, 0.18f, 0.35f) },   // tint was (0.5, 0.6, 0.95)
         new SkyLook { name = "Sunset", sunElevation = 0f,
             sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0.4f,
             moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
             ambientSky = new Color(0.20f, 0.21f, 0.36f), ambientEquator = new Color(0.34f, 0.25f, 0.27f), ambientGround = new Color(0.10f, 0.08f, 0.13f),
-            fogColor = new Color(0.42f, 0.36f, 0.42f), fogDensity = 0.008f,
+            fogColor = new Color(0.42f, 0.36f, 0.42f), fogDensity = 0.005f,   // was 0.008
             skyExposure = 0.7f, skyTint = new Color(0.8f, 0.42f, 0.6f), skyGround = new Color(0.20f, 0.13f, 0.25f) },
         new SkyLook { name = "Blue hour", sunElevation = -14f,
             sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0f,
             moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0.2f,
-            ambientSky = new Color(0.20f, 0.24f, 0.38f), ambientEquator = new Color(0.16f, 0.18f, 0.28f), ambientGround = new Color(0.07f, 0.075f, 0.11f),
-            fogColor = new Color(0.12f, 0.15f, 0.26f), fogDensity = 0.010f,
-            skyExposure = 0.3f, skyTint = new Color(0.4f, 0.35f, 0.95f), skyGround = new Color(0.06f, 0.07f, 0.16f) },
+            // Owner's play-test 2026-11-28: a tad less blue as night falls (was ambient sky (0.20, 0.24, 0.38), horizon
+            // (0.16, 0.18, 0.28), fog (0.12, 0.15, 0.26), sky tint (0.4, 0.35, 0.95), sky ground (0.06, 0.07, 0.16)).
+            ambientSky = new Color(0.21f, 0.24f, 0.33f), ambientEquator = new Color(0.17f, 0.18f, 0.25f), ambientGround = new Color(0.07f, 0.075f, 0.10f),
+            fogColor = new Color(0.13f, 0.15f, 0.22f), fogDensity = 0.009f,   // was 0.010
+            skyExposure = 0.3f, skyTint = new Color(0.45f, 0.42f, 0.65f), skyGround = new Color(0.07f, 0.075f, 0.13f) },
         // Night: owner's play-test 2026-11-28: a little less blue and very slightly more light than the first values
         // (moon 0.3, ambient sky (0.08, 0.11, 0.22), fog (0.05, 0.07, 0.14), sky tint (0.25, 0.35, 0.9));
         // then a slightly darker night sky (exposure 0.06, was 0.08); then, too dark in the forest to see the way:
         // ambient about four times as bright (was sky (0.10, 0.12, 0.19), horizon (0.08, 0.09, 0.14), ground
         // (0.035, 0.035, 0.055)) and moon 0.45 (was 0.33); Blue hour raised to stay brighter than the night.
+        // Then (owner, 2026-11-28: the dark is right, but in the moonlight it is too bright) moon 0.3 (was 0.45).
         new SkyLook { name = "Night", sunElevation = -28f,
             sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0f,
-            moonColor = new Color(0.68f, 0.72f, 0.86f), moonIntensity = 0.45f,
+            moonColor = new Color(0.68f, 0.72f, 0.86f), moonIntensity = 0.3f,
             ambientSky = new Color(0.22f, 0.24f, 0.32f), ambientEquator = new Color(0.17f, 0.18f, 0.24f), ambientGround = new Color(0.08f, 0.08f, 0.10f),
-            fogColor = new Color(0.06f, 0.07f, 0.11f), fogDensity = 0.012f,
-            skyExposure = 0.06f, skyTint = new Color(0.30f, 0.36f, 0.70f), skyGround = new Color(0.035f, 0.038f, 0.065f) },
+            fogColor = new Color(0.06f, 0.07f, 0.11f), fogDensity = 0.016f,   // was 0.012: more fog at night (owner, 2026-11-29)
+            skyExposure = 0.06f, skyTint = new Color(0.32f, 0.36f, 0.60f), skyGround = new Color(0.035f, 0.038f, 0.06f) },   // sky tint was (0.30, 0.36, 0.70)
     };
 }

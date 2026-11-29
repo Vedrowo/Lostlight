@@ -115,6 +115,7 @@ public class TimeOfDayTools : EditorWindow
                 sheets[v] = new Texture2D(TileWidth * Columns, TileHeight * rows, TextureFormat.RGB24, false);
 
             control.EnsureNightSky();
+            control.EnsureSkyVolume();
             var update = typeof(SunlightControl).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
             bool wasAuto = control.autoCycle;
             control.autoCycle = false;
@@ -145,7 +146,7 @@ public class TimeOfDayTools : EditorWindow
             Debug.Log($"[TimeOfDayTools] Rendered {Hours.Length} hours x {views.Length} views to {Path.GetFullPath(outDir)}");
             return outDir;
         }
-        finally { control.DestroyNightSky(); saved.Restore(); }
+        finally { control.DestroyNightSky(); control.DestroySkyVolume(); saved.Restore(); }
     }
 
     // The render texture comes back upside down when the graphics API starts at the top (Direct3D).

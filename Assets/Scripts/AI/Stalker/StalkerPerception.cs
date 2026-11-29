@@ -19,6 +19,8 @@ public class StalkerPerception
         public bool PlayerLooking;
         public Vector3 PlayerFacing;
         public bool LightOn;
+        // The player's beam is on it, at any distance (it sees the light pointed at it; same test as the stun, 2026-11-28).
+        public bool BeamOnMe;
     }
 
     // Noises older than this when the brain reads them are ignored (for example while dormant).
@@ -192,6 +194,7 @@ public class StalkerPerception
             p.PlayerFacing = PlayerViewForward(target);
             if (flashlightCached == null) flashlightCached = Object.FindAnyObjectByType<FlashlightController>();
             p.LightOn = flashlightCached != null && flashlightCached.IsOn;
+            p.BeamOnMe = p.LightOn && owner.flashlightSpotlight != null && IsInFlashlightBeam(owner.flashlightSpotlight.range);
         }
 
         // Hiding (stage 4e, D24/D31) is a sight rule, like walls: a hidden player cannot be seen. If the
@@ -296,8 +299,11 @@ public class StalkerPerception
     }
 
     // Is the player's flashlight beam on the Stalker's eyes with nothing in between?
-    // Existing behaviour: uses the light's own spot angle (the stunAngle field is not used).
-    public bool IsInFlashlightBeam()
+    // Uses the light's own spot angle (the stunAngle field is not used), and the Stalker must face the light.
+    public bool IsInFlashlightBeam() => IsInFlashlightBeam(owner.stunMaxDistance);
+
+    // The same test at any distance up to maxDistance (the evade percept uses the light's range).
+    public bool IsInFlashlightBeam(float maxDistance)
     {
         Light flashlight = owner.flashlightSpotlight;
         if (!flashlight.enabled) return false;
@@ -306,9 +312,21 @@ public class StalkerPerception
         // up close too. The body is the visible model (modelHeight), not the eye height: the model is about
         // 6.5 m tall, its eye point 2.6 m, and up close the player aims at the face it sees (owner's run log
         // 20261127-183915: 26 to 65 degrees up at 2 to 5 m never counted against points up to 2.6 m).
+        // Since 2026-11-28 (owner's play-test: blinded from behind) only while it faces the light.
+        if (!FacesLight(owner.transform.position, owner.transform.forward, flashlight.transform.position, owner.stunFacingAngle))
+            return false;
         return BeamOnBody(flashlight.transform.position, flashlight.transform.forward, flashlight.spotAngle,
-            owner.stunMaxDistance, owner.transform.position, owner.ModelHeightWorld,
+            maxDistance, owner.transform.position, owner.ModelHeightWorld,
             owner.bodyRadius * owner.SizeScale, owner.obstacleMask);
+    }
+
+    // Is the light within facingAngle (full width, degrees) of the body's facing, measured flat?
+    public static bool FacesLight(Vector3 bodyPosition, Vector3 bodyForward, Vector3 lightPosition, float facingAngle)
+    {
+        Vector3 toLight = lightPosition - bodyPosition; toLight.y = 0f;
+        Vector3 forward = bodyForward; forward.y = 0f;
+        if (toLight.sqrMagnitude < 1e-4f || forward.sqrMagnitude < 1e-6f) return true;
+        return Vector3.Angle(forward, toLight) <= facingAngle * 0.5f;
     }
 
     // Body points the beam can land on, as fractions of the model height, from the knees to the top of the head.

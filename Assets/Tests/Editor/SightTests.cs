@@ -94,6 +94,17 @@ public class SightTests
     }
 
     [Test]
+    public void Flashlight_OnlyBlindsWhenItFacesTheLight()
+    {
+        // Owner's play-test 2026-11-28: it was blinded from behind. 150 degrees full width: within 75 to either side.
+        Vector3 body = Vector3.zero, light = new Vector3(0f, 1.7f, 10f);
+        Assert.IsTrue(StalkerPerception.FacesLight(body, Vector3.forward, light, 150f), "facing the player");
+        Assert.IsTrue(StalkerPerception.FacesLight(body, Quaternion.Euler(0f, 70f, 0f) * Vector3.forward, light, 150f), "turned 70 degrees");
+        Assert.IsFalse(StalkerPerception.FacesLight(body, Quaternion.Euler(0f, 90f, 0f) * Vector3.forward, light, 150f), "side on");
+        Assert.IsFalse(StalkerPerception.FacesLight(body, Vector3.back, light, 150f), "its back to the player");
+    }
+
+    [Test]
     public void CloseUp_TheHighEyeLooksOverTheRock()
     {
         // Crouched behind the rock, but the Stalker stands right at its other side: its 4 m eye looks down over it.

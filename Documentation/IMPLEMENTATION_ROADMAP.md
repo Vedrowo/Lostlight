@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress: 4a to 4g done (4g play-tested 2026-11-27); stage 4h (Stalker modes) is at M4, waiting only for the owner's play-test of the close-range stun and the footsteps. Wait for the owner's instruction before starting each stage.
+Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress: 4a to 4g done (4g play-tested 2026-11-27); stage 4h (Stalker modes) play-tested by the owner 2026-11-28 (one follow-up: it must face the light to be blinded); the day and night rework (DAY_NIGHT_PLAN.md) is at L5, tuning. Wait for the owner's instruction before starting each stage.
 
 Update the Status line of each stage as work progresses. New file names below are suggestions; paths follow [PLANNED_ARCHITECTURE.md](PLANNED_ARCHITECTURE.md).
 
@@ -108,7 +108,7 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 ## Stage 4h: Stalker modes (D34, before stage 5)
 
 - **Plan**: [STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md). Neutral, Passive and Active modes with their own moves; active from the start.
-- **Status**: **In progress.** Plan agreed 2026-11-26 (D34); steps M1 (modes as labels), M2 (no dormancy) and M3 (Passive mode) done 2026-11-26; waiting for the owner's play-test, then M4 (tuning and a full play-test).
+- **Status**: **In progress.** Plan agreed 2026-11-26 (D34); steps M1 (modes as labels), M2 (no dormancy) and M3 (Passive mode) done 2026-11-26; M4 (tuning and a full play-test) done 2026-11-28, play-tested by the owner.
 
 ## Stage 5: Training scene and episode manager
 

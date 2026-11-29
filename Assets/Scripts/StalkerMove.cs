@@ -307,11 +307,27 @@ public class StalkerMove : MonoBehaviour
     public float stunDuration = 2.5f;
     public float stunAngle = 25f;
     public float stunMaxDistance = 20f;
+    [Tooltip("It is only blinded while facing the light: the flashlight must be within this angle (degrees, full width) of its facing (owner, 2026-11-28; PROPOSED value).")]
+    public float stunFacingAngle = 150f;
     public float stunDurationRequired = 0.8f;
     [Tooltip("Within this distance (metres) of the flashlight a shorter beam time is enough (D38): up close it is hard to hold the beam on it.")]
     public float closeStunRange = 6f;
     [Tooltip("Beam time (seconds) needed to stun it within closeStunRange.")]
     public float closeStunTime = 0.35f;
+
+    [Header("Stun evade (2026-11-28, PROPOSED values)")]
+    [Tooltip("While hunting: when the beam lands on it from farther than stunMaxDistance, it may cut to the side and come in from the flank.")]
+    public bool canEvade = true;
+    [Tooltip("Chance (0 to 1) that it evades each time the beam lands on it.")]
+    [Range(0f, 1f)] public float evadeChance = 0.7f;
+    [Tooltip("At most one evade per this many seconds.")]
+    public float evadeCooldown = 6f;
+    [Tooltip("The flank point is this far (metres) to the side of the line from the player to it...")]
+    public float evadeSideDistance = 12f;
+    [Tooltip("...and this fraction of its distance out from the player (0.6: at 30 m away, 18 m out).")]
+    [Range(0.2f, 1f)] public float evadeApproachFraction = 0.6f;
+    [Tooltip("It gives up the flank after this long (seconds) and comes straight at the player.")]
+    public float evadeMaxTime = 2.5f;
 
 
     [Header("Player-activation options")]

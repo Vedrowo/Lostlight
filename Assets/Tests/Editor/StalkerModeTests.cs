@@ -27,7 +27,7 @@ public class StalkerModeTests
                                        StalkerActionCatalogue.AllowedIn(StalkerMode.Neutral));
         CollectionAssert.AreEquivalent(new[] { StalkerActionKind.Follow, StalkerActionKind.Watch, StalkerActionKind.MakeNoise, StalkerActionKind.Withdraw },
                                        StalkerActionCatalogue.AllowedIn(StalkerMode.Passive));
-        CollectionAssert.AreEquivalent(new[] { StalkerActionKind.Chase, StalkerActionKind.Attack, StalkerActionKind.SearchLastKnown, StalkerActionKind.CheckSpot },
+        CollectionAssert.AreEquivalent(new[] { StalkerActionKind.Chase, StalkerActionKind.Attack, StalkerActionKind.SearchLastKnown, StalkerActionKind.CheckSpot, StalkerActionKind.Evade },
                                        StalkerActionCatalogue.AllowedIn(StalkerMode.Active));
         Assert.IsFalse(StalkerActionCatalogue.IsAllowed(StalkerMode.Neutral, StalkerActionKind.Chase));
         Assert.IsFalse(StalkerActionCatalogue.IsAllowed(StalkerMode.Passive, StalkerActionKind.Attack));

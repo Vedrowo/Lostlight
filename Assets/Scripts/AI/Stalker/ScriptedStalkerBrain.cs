@@ -200,7 +200,10 @@ public class ScriptedStalkerBrain : IStalkerBrain
             // While a swing is under way (D36) the attack moves the Stalker; the chase waits. Between swings,
             // while the attack recharges, it keeps a striking distance instead of pressing into the player (D38).
             bool recharging = Time.time < state.LastAttackTime + owner.attackCooldown;
+            bool evading = UpdateEvade(percept);
             if (state.IsAttacking) { }
+            else if (evading)
+                actions.RunTo(evadePoint);
             else if (sawThisFrame && recharging && FlatDistanceTo(memory.LastSeenPosition) < owner.standoffDistance)
                 actions.KeepDistance(memory.LastSeenPosition, owner.standoffDistance);
             else if (sawThisFrame)
@@ -213,6 +216,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             TryStartAttack();
 
             StalkerActionKind move = state.IsAttacking ? StalkerActionKind.Attack
+                : evading ? StalkerActionKind.Evade
                 : (!sawThisFrame && memory.SuspectedSpot != null) ? StalkerActionKind.CheckSpot
                 : StalkerActionKind.Chase;
             state.SetAction(StalkerMode.Active, move);
@@ -241,6 +245,78 @@ public class ScriptedStalkerBrain : IStalkerBrain
                 if (searched != null) MarkChecked(searched, "search");
             }
         }
+    }
+
+    // ---------- Stun evade (2026-11-28) ----------
+    // While hunting, when the player's beam lands on it from farther than the stun reaches, it may cut to the
+    // side and come in from the flank. Running side-on it does not face the light, so it cannot be blinded
+    // (stunFacingAngle); it can again once it turns in. Rolled once each time the beam lands, at most once
+    // per evadeCooldown. Uses only what it senses: the beam on it, the player's seen position and facing.
+
+    readonly System.Random evadeRng = new System.Random(0x3e7a);   // own generator: other random choices are not shifted
+    bool evadeActive;
+    Vector3 evadePoint;
+    float evadeUntil;
+    float lastEvadeTime = -999f;
+    bool beamWasOn;
+
+    // Returns whether it is evading this frame.
+    bool UpdateEvade(StalkerPerception.PlayerPercept percept)
+    {
+        bool beamOn = sawThisFrame && percept.BeamOnMe;
+        bool beamLanded = beamOn && !beamWasOn;
+        beamWasOn = beamOn;
+
+        if (evadeActive)
+        {
+            string end = state.IsAttacking ? "attack"
+                : FlatDistanceTo(evadePoint) < 2f ? "reached"
+                : Time.time > evadeUntil ? "timeout" : null;
+            if (end == null) return true;
+            evadeActive = false;
+            RunLog.Event("stalker.evade_end").Str("reason", end).Send();
+            return false;
+        }
+
+        if (!owner.canEvade || !beamLanded || state.IsAttacking) return false;
+        float dist = FlatDistanceTo(memory.LastSeenPosition);   // seen this frame, so exact
+        if (dist <= owner.stunMaxDistance || Time.time < lastEvadeTime + owner.evadeCooldown) return false;
+        if (evadeRng.NextDouble() >= owner.evadeChance) return false;
+
+        float randomSide = evadeRng.NextDouble() < 0.5 ? -1f : 1f;
+        Vector3 player = memory.LastSeenPosition;
+        float side = FlankSide(player, owner.transform.position, percept.PlayerFacing, randomSide);
+        if (!actions.TryNavPoint(FlankPoint(player, owner.transform.position, side, owner.evadeSideDistance, owner.evadeApproachFraction), out Vector3 point)
+            && !actions.TryNavPoint(FlankPoint(player, owner.transform.position, -side, owner.evadeSideDistance, owner.evadeApproachFraction), out point))
+            return false;
+        evadeActive = true;
+        evadePoint = point;
+        evadeUntil = Time.time + owner.evadeMaxTime;
+        lastEvadeTime = Time.time;
+        RunLog.Event("stalker.evade").Num("dist", dist).Str("side", side > 0f ? "right" : "left").Vec("to", point).Send();
+        return true;
+    }
+
+    // Which way to cut (+1: the player's right as they look at it, -1: their left): away from the beam's
+    // centre line, so it leaves the cone sooner. Right on the line it picks randomSide.
+    public static float FlankSide(Vector3 player, Vector3 stalker, Vector3 beamForward, float randomSide)
+    {
+        Vector3 toStalker = stalker - player; toStalker.y = 0f;
+        beamForward.y = 0f;
+        if (beamForward.sqrMagnitude < 1e-6f) return randomSide;
+        float lateral = Vector3.Dot(toStalker, Vector3.Cross(Vector3.up, beamForward.normalized));
+        if (Mathf.Abs(lateral) < 0.5f) return randomSide;
+        return lateral > 0f ? 1f : -1f;
+    }
+
+    // The flank point: approachFraction of the way out from the player towards it, sideDistance to the side.
+    public static Vector3 FlankPoint(Vector3 player, Vector3 stalker, float side, float sideDistance, float approachFraction)
+    {
+        Vector3 toStalker = stalker - player; toStalker.y = 0f;
+        float d = toStalker.magnitude;
+        Vector3 dir = d > 1e-3f ? toStalker / d : Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, dir);
+        return player + dir * (d * approachFraction) + right * (side * sideDistance);
     }
 
     // ---------- Passive (stalking from cover) ----------

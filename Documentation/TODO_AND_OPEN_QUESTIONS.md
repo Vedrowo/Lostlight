@@ -4,8 +4,9 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 ## Waiting on the owner
 
-0. **Stalker size (D38):** done by the owner 2026-11-27 (scale 0.65, `Stalker` agent type resized, re-baked). Still to play-test: blinding it up close (D38 amendment), the louder footsteps (D35), and the candle pings and endgame hunt (D39: is the endgame survivable from the farthest candle spot to the circle, with stamina and the flashlight?).
+0. **Stalker size (D38):** done by the owner 2026-11-27 (scale 0.65, `Stalker` agent type resized, re-baked). Play-tested by the owner 2026-11-28 and working: blinding it up close (D38 amendments), the footsteps (D35), the candle pings and endgame hunt (D39), creeping and its sounds, passing-spot checks, the hit pause and the flashlight beam (D40). Follow-up from that play-test: it could be blinded from behind, so since 2026-11-28 it must face the light (D38).
 
+0. **Stun evade (D42, 2026-11-28):** DONE, play-tested by the owner 2026-11-29 (they set `stunMaxDistance` to 15 m in the scene).
 0. **Stalker modes** (D34, before stage 5): agreed; built in steps M1 to M4 ([STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md)), the owner play-tests between steps.
 
 
@@ -19,8 +20,8 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
    - `stunAngle` and `stunBuildTime` are unused; the stun rule also runs while the Stalker is dormant.
 3. **Approval for any enemy AI training** (D17). None may start without it.
 
-- **Flashlight up close, still failing (owner play-test 2026-11-27):** OPEN. VERIFIED from run `20261127-183915`: after the first hit the owner aimed 26 to 65 degrees up at 2 to 5 m, while the beam only tests body points up to `EyeHeightWorld` (2.6 m); the model is about 6.4 to 6.7 m tall in its animations (baked mesh, `MainGame 1`). With points up to 6.6 m, 10 of 11 of those samples would have been lit. Fixed (D38 second amendment: the whole model counts, and a 1 s pause after a hit); waiting for the owner's play-test.
-- **Scripted Stalker checks nearby bushes (owner's to-do, 2026-11-27):** OPEN. Give the current (scripted) Stalker a chance to check a hiding spot it passes close to, even without a reason to suspect it. Implemented 2026-11-27 (patrol and search, 12 m, 30 %, once per spot per 120 s; PROPOSED values, see CURRENT_ARCHITECTURE.md); waiting for the owner's play-test.
+- **Flashlight up close, still failing (owner play-test 2026-11-27):** DONE (play-tested 2026-11-28). VERIFIED from run `20261127-183915`: after the first hit the owner aimed 26 to 65 degrees up at 2 to 5 m, while the beam only tests body points up to `EyeHeightWorld` (2.6 m); the model is about 6.4 to 6.7 m tall in its animations (baked mesh, `MainGame 1`). With points up to 6.6 m, 10 of 11 of those samples would have been lit. Fixed (D38 second amendment: the whole model counts, and a 1 s pause after a hit); waiting for the owner's play-test.
+- **Scripted Stalker checks nearby bushes (owner's to-do, 2026-11-27):** DONE (play-tested 2026-11-28). Give the current (scripted) Stalker a chance to check a hiding spot it passes close to, even without a reason to suspect it. Implemented 2026-11-27 (patrol and search, 12 m, 30 %, once per spot per 120 s; PROPOSED values, see CURRENT_ARCHITECTURE.md); waiting for the owner's play-test.
 
 - **Creeping sounds (2026-11-27):** OPEN. `StalkerMove.creepSounds` is empty: branch-snap and leaf-rustle clips are needed (there are none in Assets/Audio); until then a low-pitched footstep clip stands in.
 
