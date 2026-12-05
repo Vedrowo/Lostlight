@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-public class PlayerHealth : MonoBehaviour
+public class PlayerHealth : MonoBehaviour, IEpisodeReset
 {
     public Volume globalVolume;
 
@@ -74,7 +74,7 @@ public class PlayerHealth : MonoBehaviour
         else
         {
             // Play a quick red vignette flash to signal damage
-            if (!isFlashing)
+            if (!isFlashing && !TrainingMode.IsOn)
                 StartCoroutine(HitFlash());
         }
     }
@@ -117,6 +117,14 @@ public class PlayerHealth : MonoBehaviour
 
         RunLog.Event("player.died").Vec("p_pos", transform.position).Send();
         RunLog.SetOutcome("died");
+
+        // Training mode (stage 5, D45): the episode ends; no fall, vignette or death screen.
+        if (TrainingMode.IsOn)
+        {
+            if (TryGetComponent<PlayerMovement>(out var stop)) stop.enabled = false;
+            TrainingMode.ReportEnd("died");
+            return;
+        }
 
         // Disable movement
         if (TryGetComponent<PlayerMovement>(out var move)) move.enabled = false;
@@ -169,5 +177,40 @@ public class PlayerHealth : MonoBehaviour
         Time.timeScale = 1f;
         UnityEngine.SceneManagement.SceneManager.LoadScene(
             UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.PlayerParts;
+    bool startVignetteActive;
+    float startVignetteIntensity;
+    Color startVignetteColor;
+
+    public void CaptureEpisodeStart()
+    {
+        if (vignette == null) return;
+        startVignetteActive = vignette.active;
+        startVignetteIntensity = vignette.intensity.value;
+        startVignetteColor = vignette.color.value;
+    }
+
+    // Full health, alive, no flash and no death screen.
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();
+        currentHealth = maxHealth;
+        isDead = false;
+        isFlashing = false;
+        if (vignette != null)
+        {
+            vignette.active = startVignetteActive;
+            vignette.intensity.value = startVignetteIntensity;
+            vignette.color.value = startVignetteColor;
+        }
+        if (deathCanvasGroup != null)
+        {
+            deathCanvasGroup.alpha = 0f;
+            deathCanvasGroup.gameObject.SetActive(false);
+        }
     }
 }

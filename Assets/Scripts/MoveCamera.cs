@@ -9,7 +9,7 @@ using UnityEngine;
 //    drift for an uneasy, horror feel. It scales with speed and fades in and out (paused while sliding).
 // 3. Slide tilt: the view rolls a little while sliding.
 // Horizontal position always follows the anchor exactly. Large jumps (teleports, cutscene wake-up) snap.
-public class MoveCamera : MonoBehaviour
+public class MoveCamera : MonoBehaviour, IEpisodeReset
 {
     public Transform cameraPosition;
 
@@ -81,6 +81,28 @@ public class MoveCamera : MonoBehaviour
         initialised = false;
     }
 
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.PlayerParts;
+    EpisodeSnapshot episodeStart;
+    Vector3 startPosition;
+    Quaternion startRotation;
+
+    public void CaptureEpisodeStart()
+    {
+        startPosition = transform.position;
+        startRotation = transform.rotation;
+        // Last, so the start values above are part of the snapshot.
+        episodeStart = EpisodeSnapshot.Take(this, nameof(episodeStart));
+    }
+
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        enabled = true;   // capture and death switch it off
+        episodeStart.Restore(this);
+        transform.SetPositionAndRotation(startPosition, startRotation);
+    }
+
     void LateUpdate()
     {
         if (cameraPosition == null) return;
@@ -126,7 +148,7 @@ public class MoveCamera : MonoBehaviour
                 float s = wobbleStrength;
                 float bob = (1f - Mathf.Cos(stridePhase * 2f)) * 0.5f * bobHeight; // dips on each step
                 float sway = Mathf.Sin(stridePhase) * swayWidth;
-                float drift = (Mathf.PerlinNoise(Time.time * 0.35f, 0.5f) - 0.5f) * 2f * unevenRoll;
+                float drift = (Mathf.PerlinNoise(EpisodeClock.Now * 0.35f, 0.5f) - 0.5f) * 2f * unevenRoll;
                 roll = (Mathf.Sin(stridePhase) * rollDegrees + drift) * s;
 
                 Vector3 right = cameraTransform != null ? cameraTransform.right : transform.right;

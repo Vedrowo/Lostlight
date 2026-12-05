@@ -182,7 +182,10 @@ public class StalkerActions
     public void SearchStep() => SearchStep(memory.LastSeenPosition);
 
     // Walk to random points around a centre (the last known position, or a tracking guess).
-    public void SearchStep(Vector3 centre)
+    public void SearchStep(Vector3 centre) => SearchStep(centre, owner.searchRadius);
+
+    // The same with a given radius (the Neutral search, D43, covers a wider area).
+    public void SearchStep(Vector3 centre, float radius)
     {
         CalmSteering(owner.searchSpeed);
 
@@ -195,7 +198,7 @@ public class StalkerActions
             var filter = StalkerNavFilter;
             for (int i = 0; i < 10; i++)
             {
-                Vector3 rand = centre + Random.insideUnitSphere * owner.searchRadius;
+                Vector3 rand = centre + Random.insideUnitSphere * radius;
                 NavMeshHit hit;
                 if (NavMesh.SamplePosition(rand, out hit, 4f, filter)
                     && NavMesh.CalculatePath(agent.nextPosition, hit.position, filter, searchPath)
@@ -353,7 +356,7 @@ public class StalkerActions
             agent.SetDestination(patrolQueue[0]);
             patrolLegIssued = true;
             float dist = Vector3.Distance(owner.transform.position, patrolQueue[0]);
-            patrolLegDeadline = Time.time + dist / Mathf.Max(0.5f, owner.patrolSpeed) * 2f + 10f;
+            patrolLegDeadline = EpisodeClock.Now + dist / Mathf.Max(0.5f, owner.patrolSpeed) * 2f + 10f;
             return false;
         }
         if (agent.pathPending) return false;
@@ -361,7 +364,7 @@ public class StalkerActions
         float arrive = Mathf.Max(owner.waypointTolerance, agent.stoppingDistance + 0.25f);
         bool arrived = agent.hasPath && agent.remainingDistance <= arrive;
         bool unreachable = !agent.hasPath || agent.pathStatus == NavMeshPathStatus.PathInvalid;
-        bool timedOut = Time.time > patrolLegDeadline;
+        bool timedOut = EpisodeClock.Now > patrolLegDeadline;
         if (!arrived && !unreachable && !timedOut) return false;
 
         patrolQueue.RemoveAt(0);
@@ -684,9 +687,9 @@ public class StalkerActions
     void UpdateCreepSounds()
     {
         if (!Creeping) { nextCreepSoundTime = -1f; return; }
-        if (nextCreepSoundTime < 0f) { nextCreepSoundTime = Time.time + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax); return; }
-        if (Time.time < nextCreepSoundTime) return;
-        nextCreepSoundTime = Time.time + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax);
+        if (nextCreepSoundTime < 0f) { nextCreepSoundTime = EpisodeClock.Now + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax); return; }
+        if (EpisodeClock.Now < nextCreepSoundTime) return;
+        nextCreepSoundTime = EpisodeClock.Now + CreepRandom(owner.creepSoundIntervalMin, owner.creepSoundIntervalMax);
 
         NoiseSystem.Emit(owner.transform.position, owner.creepSoundNoise, NoiseSource.Stalker, "stalker_creep_snap");
         if (owner.audioSource == null) return;

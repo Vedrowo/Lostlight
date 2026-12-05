@@ -4,7 +4,7 @@ using System.Collections;
 
 // The journal. Interaction range, view angle and prompt come from Interactable (same serialized fields
 // as before stage 4); PlayerInteractor decides when it is used.
-public class Book : Interactable
+public class Book : Interactable, IEpisodeReset
 {
     [Header("Book Content")]
     public CanvasGroup bookCanvas;
@@ -78,5 +78,28 @@ public class Book : Interactable
             yield return new WaitForSeconds(3.0f);
             helpText.gameObject.SetActive(false);
         }
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Interaction;
+    bool startBookOpen;
+    bool startHelpActive;
+
+    public void CaptureEpisodeStart()
+    {
+        if (bookCanvas != null) startBookOpen = bookCanvas.gameObject.activeSelf;
+        if (helpText != null) startHelpActive = helpText.gameObject.activeSelf;
+    }
+
+    // Closed and unread. The player's camera and movement switch themselves back on.
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();
+        hasBeenRead = false;
+        if (bookCanvas != null) bookCanvas.gameObject.SetActive(startBookOpen);
+        if (helpText != null) helpText.gameObject.SetActive(startHelpActive);
+        if (screamSource != null) screamSource.Stop();
+        if (monsterSource != null) monsterSource.Stop();
     }
 }

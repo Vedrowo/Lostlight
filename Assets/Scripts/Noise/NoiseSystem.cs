@@ -38,7 +38,7 @@ public static class NoiseSystem
             Radius = radius,
             Source = source,
             Kind = kind,
-            Time = UnityEngine.Time.time,
+            Time = EpisodeClock.Now,
             IgnoresCover = ignoresCover
         };
 

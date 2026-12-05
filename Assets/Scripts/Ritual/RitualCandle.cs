@@ -54,6 +54,20 @@ public class RitualCandle : Interactable
         flame.Ignite(flameMaterial);
     }
 
+    // Episode reset (stage 5b): not picked up, not placed, not lit. RitualSite puts it back where it was.
+    public void ResetCandle()
+    {
+        collected = false;
+        placed = false;
+        var lit = GetComponent<CandleFlame>();
+        if (lit != null)
+        {
+            lit.Extinguish();
+            Destroy(lit);
+        }
+        flame = null;
+    }
+
     public bool TryGetBounds(out Bounds bounds)
     {
         bounds = default;

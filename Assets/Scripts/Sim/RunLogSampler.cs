@@ -21,7 +21,7 @@ public class RunLogSampler : MonoBehaviour
         flashlight = FindAnyObjectByType<FlashlightController>();
         stalker = FindAnyObjectByType<StalkerMove>();
         sunlight = FindAnyObjectByType<SunlightControl>();
-        nextSampleTime = Time.time;
+        nextSampleTime = EpisodeClock.Now;
     }
 
     void Update()
@@ -32,8 +32,8 @@ public class RunLogSampler : MonoBehaviour
         // is built (log lines share one buffer and must not interleave).
         TrackZones();
 
-        if (Time.time < nextSampleTime) return;
-        nextSampleTime = Time.time + RunLog.SampleInterval;
+        if (EpisodeClock.Now < nextSampleTime) return;
+        nextSampleTime = EpisodeClock.Now + RunLog.SampleInterval;
 
         var e = RunLog.Event("sample");
 

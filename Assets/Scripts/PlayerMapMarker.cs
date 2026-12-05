@@ -1,7 +1,13 @@
 using UnityEngine;
 
+// Switched off on 2026-11-29 (owner): the map image is still the old map, and Update logged every frame,
+// which would slow the training runs. The script stays so the scenes keep their component and references;
+// the owner reworks the map after the ML stages. Tick `markerActive` to use it again.
 public class PlayerMapMarker : MonoBehaviour
 {
+    [Tooltip("Off until the map is updated to MainGame 1 (2026-11-29).")]
+    public bool markerActive = false;
+
     [Header("References")]
     public Transform player;
     public RectTransform mapImage;
@@ -15,6 +21,7 @@ public class PlayerMapMarker : MonoBehaviour
 
     void Start()
     {
+        if (!markerActive) { enabled = false; return; }
         if (targetTerrain == null)
         {
             Debug.LogError("No terrain assigned to PlayerMapMarker!");
@@ -27,7 +34,7 @@ public class PlayerMapMarker : MonoBehaviour
 
     void Update()
     {
-        if (targetTerrain == null) return;
+        if (targetTerrain == null || player == null) return;
 
         Vector3 p = player.position;
 
@@ -43,6 +50,5 @@ public class PlayerMapMarker : MonoBehaviour
             (normalizedX - 0.5f) * size.x,
             (normalizedY - 0.5f) * size.y
         );
-        Debug.Log($"X: {normalizedX}, Y: {normalizedY}");
     }
 }

@@ -17,6 +17,9 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
+        // Training mode (stage 5, D45): no pausing; the episode manager owns the time scale.
+        if (TrainingMode.IsOn) return;
+
         // only allow pausing during gameplay states
         if (GameManager.Instance != null)
         {

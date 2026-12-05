@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class PlayerCam : MonoBehaviour
+public class PlayerCam : MonoBehaviour, IEpisodeReset
 {
     public Transform orientation;
 
@@ -52,5 +52,31 @@ public class PlayerCam : MonoBehaviour
 
         if (orientation != null)
             orientation.rotation = Quaternion.Euler(0f, yRotation, 0f);
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Camera;
+    EpisodeSnapshot episodeStart;
+    Quaternion startRotation;
+    Quaternion startOrientation;
+
+    public void CaptureEpisodeStart()
+    {
+        startRotation = transform.rotation;
+        startOrientation = orientation != null ? orientation.rotation : Quaternion.identity;
+        // Last, so the start values above are part of the snapshot.
+        episodeStart = EpisodeSnapshot.Take(this, nameof(episodeStart));
+    }
+
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        enabled = true;   // capture, death and the journal switch it off
+        episodeStart.Restore(this);
+        transform.rotation = startRotation;
+        if (orientation != null) orientation.rotation = startOrientation;
+        if (EpisodeStarts.Player.IsSet) SetRotation(Quaternion.Euler(0f, EpisodeStarts.Player.Yaw, 0f));   // stage 5c
+        Cursor.lockState = CursorLockMode.Locked;   // as in Start; the death screen frees it
+        Cursor.visible = false;
     }
 }

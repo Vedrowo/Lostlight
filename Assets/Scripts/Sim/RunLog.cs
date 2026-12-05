@@ -27,17 +27,24 @@ public static class RunLog
     static StreamWriter writer;
     static readonly StringBuilder line = new StringBuilder(512);
     static float runStartGameTime;
+    static int runStartFrame = -1;
     static float runStartRealTime;
     static float lastFlushRealTime;
     static long sequence;
     static string outcome;
     static RunLogSampler sampler;
 
-    // Starts a run. Ends any run already in progress.
-    public static void BeginRun(string scene)
+    // Starts a run. Ends any run already in progress. Training episodes (stage 5b) pass their number and seed.
+    // A run started earlier in the same frame is discarded rather than ended (the first training episode restarts
+    // the log the game opened in that frame with its episode, seed and preset; stage 5c).
+    public static void BeginRun(string scene, int episode = 0, int? seed = null, string preset = null)
     {
         if (!Enabled) return;
-        if (IsRunActive) EndRun("superseded");
+        if (IsRunActive)
+        {
+            if (Application.isPlaying && Time.frameCount == runStartFrame) DiscardRun();
+            else EndRun("superseded");
+        }
 
         RunId = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" +
                 Guid.NewGuid().ToString("N").Substring(0, 6);
@@ -56,13 +63,14 @@ public static class RunLog
             return;
         }
 
-        runStartGameTime = Time.time;
+        runStartFrame = Time.frameCount;
+        runStartGameTime = EpisodeClock.Now;   // Time.time in the game; the episode clock in training runs
         runStartRealTime = Time.realtimeSinceStartup;
         lastFlushRealTime = runStartRealTime;
         sequence = 0;
         outcome = "none";
 
-        Event("run.start")
+        var start = Event("run.start")
             .Int("schema", SchemaVersion)
             .Str("scene", scene)
             .Str("app_version", Application.version)
@@ -73,9 +81,11 @@ public static class RunLog
             .Num("time_scale", Time.timeScale)
             .Num("fixed_dt", Time.fixedDeltaTime)
             .Num("sample_interval", SampleInterval)
-            .Null("seed") // Random seeding is not controlled yet (roadmap stage 5).
-            .Str("player_type", CurrentPlayerType())
-            .Send();
+            .Str("player_type", CurrentPlayerType());
+        start = seed.HasValue ? start.Int("seed", seed.Value) : start.Null("seed");   // null: the game does not seed Random
+        if (episode > 0) start = start.Int("episode", episode);
+        if (preset != null) start = start.Str("preset", preset);
+        start.Send();
 
         Application.quitting -= OnQuitting;
         Application.quitting += OnQuitting;
@@ -100,7 +110,7 @@ public static class RunLog
         Event("run.end")
             .Str("reason", reason)
             .Str("outcome", outcome)
-            .Num("duration", Time.time - runStartGameTime)
+            .Num("duration", EpisodeClock.Now - runStartGameTime)
             .Num("duration_real", Time.realtimeSinceStartup - runStartRealTime)
             .Int("lines", sequence)
             .Send();
@@ -118,6 +128,24 @@ public static class RunLog
         Application.quitting -= OnQuitting;
     }
 
+    // Closes the current run and deletes its file (a run replaced in the frame it started).
+    static void DiscardRun()
+    {
+        string path = FilePath;
+        try { writer.Dispose(); }
+        catch (Exception e) { Debug.LogWarning($"[RunLog] Error closing log: {e.Message}"); }
+        writer = null;
+        try { if (path != null && File.Exists(path)) File.Delete(path); }
+        catch (Exception e) { Debug.LogWarning($"[RunLog] Could not delete replaced log: {e.Message}"); }
+        if (sampler != null)
+        {
+            if (Application.isPlaying) UnityEngine.Object.Destroy(sampler.gameObject);
+            else UnityEngine.Object.DestroyImmediate(sampler.gameObject);
+        }
+        sampler = null;
+        Application.quitting -= OnQuitting;
+    }
+
     // Starts a log line. Add fields, then call Send().
     public static Entry Event(string type)
     {
@@ -126,7 +154,7 @@ public static class RunLog
         line.Clear();
         line.Append("{\"run\":\"").Append(RunId).Append('"');
         line.Append(",\"seq\":").Append(sequence++);
-        line.Append(",\"t\":").Append(Fmt(Time.time - runStartGameTime));
+        line.Append(",\"t\":").Append(Fmt(EpisodeClock.Now - runStartGameTime));
         line.Append(",\"rt\":").Append(Fmt(Time.realtimeSinceStartup - runStartRealTime));
         line.Append(",\"frame\":").Append(Time.frameCount);
         line.Append(",\"type\":");

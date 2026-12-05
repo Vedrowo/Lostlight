@@ -20,7 +20,7 @@ public enum StalkerSignal
 //   IStalkerBrain     - what it decides to do (ScriptedStalkerBrain.cs is the original logic)
 //   StalkerActions    - how it does it        (StalkerActions.cs)
 // See Documentation/ENEMY_AI_DESIGN.md and CURRENT_ARCHITECTURE.md.
-public class StalkerMove : MonoBehaviour
+public class StalkerMove : MonoBehaviour, IEpisodeReset
 {
     // Raised synchronously, at the exact points where the Stalker used to change GameState.
     public static event System.Action<StalkerMove, StalkerSignal> SignalRaised;
@@ -212,6 +212,16 @@ public class StalkerMove : MonoBehaviour
     public float searchPointInterval = 1.2f;
     [Tooltip("How long the stalker searches around the last known position before giving up and patrolling again.")]
     public float searchDuration = 10f;
+
+    [Header("Investigate and Search on patrol (D43, PROPOSED values)")]
+    [Tooltip("Neutral: a noise it only heard, from farther than closeHearRange, is walked to at this speed (m/s; patrol is 7, tracking 12).")]
+    public float investigateSpeed = 9f;
+    [Tooltip("It gives up walking to the noise after this long (seconds) and searches where it was heading.")]
+    public float investigateMaxTime = 30f;
+    [Tooltip("Then, or after a stalk that lost the player, it searches around that point for this long (seconds)...")]
+    public float neutralSearchDuration = 15f;
+    [Tooltip("...within this distance of it (metres).")]
+    public float neutralSearchRadius = 10f;
 
     [Header("Hiding spots (stage 4e)")]
     [Tooltip("A hidden player is still seen when this close (metres, horizontal), or when the Stalker stands at their spot.")]
@@ -461,4 +471,91 @@ public class StalkerMove : MonoBehaviour
     public void Exorcise() => State.Exorcise();
     public void BeginRitualEndgame() => State.BeginEndgame();
     public void PlaceForExorcism(Vector3 worldPosition) => State.PlaceForExorcism(worldPosition);
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+    // The layers are made new, as on load (memory, perception, state, actions, brain and their own random
+    // generators), and Awake, OnEnable and Start are repeated. The body is put back where the scene placed it,
+    // undoing an exorcism (switched-off agent, colliders and renderers, faded materials, scale).
+
+    public int ResetOrder => EpisodeResetOrder.Stalker;
+
+    Vector3 startPosition;
+    Quaternion startRotation;
+    Vector3 startScale;
+    bool startActivated;
+    bool startKillOnAttack;
+    Renderer[] startRenderers;
+    bool[] startRendererEnabled;
+    Material[][] startMaterials;
+    Collider[] startColliders;
+    bool[] startColliderEnabled;
+
+    public void CaptureEpisodeStart()
+    {
+        startPosition = transform.position;
+        startRotation = transform.rotation;
+        startScale = transform.localScale;
+        startActivated = activated;
+        startKillOnAttack = killOnAttack;
+
+        startRenderers = GetComponentsInChildren<Renderer>(true);
+        startRendererEnabled = new bool[startRenderers.Length];
+        startMaterials = new Material[startRenderers.Length][];
+        for (int i = 0; i < startRenderers.Length; i++)
+        {
+            startRendererEnabled[i] = startRenderers[i].enabled;
+            startMaterials[i] = startRenderers[i].sharedMaterials;
+        }
+        startColliders = GetComponentsInChildren<Collider>(true);
+        startColliderEnabled = new bool[startColliders.Length];
+        for (int i = 0; i < startColliders.Length; i++) startColliderEnabled[i] = startColliders[i].enabled;
+    }
+
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();   // an attack in progress
+
+        // Undo the exorcism look.
+        var exorcism = GetComponent<StalkerExorcismEffect>();
+        if (exorcism != null) Destroy(exorcism);
+        for (int i = 0; i < startRenderers.Length; i++)
+        {
+            if (startRenderers[i] == null) continue;
+            startRenderers[i].enabled = startRendererEnabled[i];
+            startRenderers[i].sharedMaterials = startMaterials[i];
+        }
+        for (int i = 0; i < startColliders.Length; i++)
+            if (startColliders[i] != null) startColliders[i].enabled = startColliderEnabled[i];
+        foreach (var source in GetComponentsInChildren<AudioSource>()) source.Stop();
+        transform.localScale = startScale;
+
+        // New layers, as in Awake and OnEnable.
+        perception?.StopListening();
+        state = null;
+        EnsureLayers();
+        perception.FindPlayerByTag();
+        if (isActiveAndEnabled) perception.StartListening();
+        activated = startActivated;
+        killOnAttack = startKillOnAttack;
+
+        // The body back at its start, standing still: the episode's start (stage 5c, EpisodeStarts), or where the scene placed it.
+        Vector3 position = EpisodeStarts.Stalker.IsSet ? EpisodeStarts.Stalker.Position : startPosition;
+        Quaternion rotation = EpisodeStarts.Stalker.IsSet ? Quaternion.Euler(0f, EpisodeStarts.Stalker.Yaw, 0f) : startRotation;
+        var agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
+        transform.SetPositionAndRotation(position, rotation);
+        if (agent != null)
+        {
+            agent.enabled = true;
+            agent.Warp(position);
+            agent.ResetPath();
+            agent.isStopped = false;
+            agent.velocity = Vector3.zero;
+            transform.rotation = rotation;
+        }
+        if (animator != null) animator.Rebind();
+
+        // As in Start.
+        actions.Initialize();
+        state.StartActive();
+    }
 }

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status: **APPROVED** (D16). Stages 0 to 3 are done; stage 4 (mechanics and environment) is in progress: 4a to 4g done (4g play-tested 2026-11-27); stage 4h (Stalker modes) play-tested by the owner 2026-11-28 (one follow-up: it must face the light to be blinded); the day and night rework (DAY_NIGHT_PLAN.md) is at L5, tuning. Wait for the owner's instruction before starting each stage.
+Status: **APPROVED** (D16). Stages 0 to 4 are done (stage 4, with 4h Stalker modes and the day and night rework, closed by the owner 2026-11-29). Next: stage 5, on the owner's instruction. Wait for the owner's instruction before starting each stage.
 
 Update the Status line of each stage as work progresses. New file names below are suggestions; paths follow [PLANNED_ARCHITECTURE.md](PLANNED_ARCHITECTURE.md).
 
@@ -103,21 +103,22 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 - **Verify**: play-test each mechanic. Stand still near the Stalker out of sight and confirm no detection. Confirm the stun can no longer be repeated without limit.
 - **Risk**: this is the largest design stage and the one most likely to overrun. The hearing change alters the feel of the existing game and needs tuning.
 - **Detailed plan**: [STAGE4_PLAN.md](STAGE4_PLAN.md). It adds an interaction system, navigation housekeeping, a Stalker agent size and a patrol rework, splits the work into steps 4a to 4g, and lists the map work for the owner.
-- **Status**: **In progress.** Plan agreed (D21 to D27). Step 4a done 2026-11-13; steps 4b (battery) and 4c (noise and hearing) done 2026-11-15; step 4d (zones) done 2026-11-24; step 4e (hiding) done 2026-11-23; step 4f (ritual) done and play-tested 2026-11-24; step 4g (zone patrol, new trace baselines) code done 2026-11-24, waiting for the owner's full play-test (see STAGE4_PLAN.md, "Step status").
+- **Status**: **Done 2026-11-29, closed by the owner.** Plan agreed (D21 to D27). Steps 4a to 4g done 2026-11-13 to 2026-11-24 (4g play-tested 2026-11-27); then the Stalker modes (4h, below), the day and night rework (DAY_NIGHT_PLAN.md, D41, D44) and the play-test follow-ups (D38 to D40, D42, D43). The owner fixed the navigation problems after the last re-bake (2026-11-29). Open: the owner's play-test of D43.
 
 ## Stage 4h: Stalker modes (D34, before stage 5)
 
 - **Plan**: [STALKER_MODES_PLAN.md](STALKER_MODES_PLAN.md). Neutral, Passive and Active modes with their own moves; active from the start.
-- **Status**: **In progress.** Plan agreed 2026-11-26 (D34); steps M1 (modes as labels), M2 (no dormancy) and M3 (Passive mode) done 2026-11-26; M4 (tuning and a full play-test) done 2026-11-28, play-tested by the owner.
+- **Status**: **Done 2026-11-29, closed by the owner.** Plan agreed 2026-11-26 (D34); steps M1 (modes as labels), M2 (no dormancy) and M3 (Passive mode) done 2026-11-26; M4 (tuning and a full play-test) done 2026-11-28, play-tested by the owner. Later additions: the stun evade (D42, play-tested 2026-11-29) and Investigate and Search on patrol (D43, waiting for the owner's play-test).
 
 ## Stage 5: Training scene and episode manager
 
-- **Work**: create `Assets/Scenes/TrainingArena.unity` on a carved region; the episode manager resets and randomises runs and ends them on catch, escape or timeout; training mode skips `CaptureSequence`, the death screen and the quit in `EscapeCar`, and keeps `PauseMenu` from changing the time scale.
+- **Plan**: [STAGE5_PLAN.md](STAGE5_PLAN.md) (D45: the training scene loads the real map in training mode; in-place resets; full rules).
+- **Work**: create `Assets/Scenes/TrainingArena.unity` (since D45 it loads `MainGame 1` instead of a carved region); the episode manager resets and randomises runs and ends them on catch, escape or timeout; training mode skips `CaptureSequence`, the death screen and the quit in `EscapeCar`, and keeps `PauseMenu` from changing the time scale.
 - **Files**: new scene; new `Assets/Scripts/Sim/EpisodeManager.cs`; `GameManager.cs`, `CaptureSequence.cs`, `EscapeCar.cs`, `PlayerHealth.cs`, `PauseMenu.cs`.
 - **Depends on**: 2, 4.
 - **Result**: runs repeat automatically without input, at accelerated speed.
 - **Verify**: several hundred consecutive runs with the scripted Stalker and a stationary player, with no errors and one log per run. Re-measure simulation speed under this real load (stage 0 measured an idle scene only). `MainGame` still plays normally.
-- **Status**: Not started.
+- **Status**: **Done, closed by the owner 2026-12-05.** Plan agreed 2026-12-02 (D45); step 5a (training mode) done and verified on a copy 2026-12-02, checked by the owner 2026-12-02; step 5b (in-place reset, episode manager) done and verified on a copy 2026-12-02, accepted by the owner 2026-12-04 (D46); step 5c (starts, presets, idle and wander players) done and verified on a copy 2026-12-04, checked by the owner 2026-12-04; step 5d (training scene, build, launch script) done and verified on a copy 2026-12-04, checked by the owner 2026-12-04; step 5e (verification: 464 episodes, idle and wander, no errors, one log each; speed measured) done 2026-12-04, results in STAGE5_PLAN.md section 7. Closed by the owner 2026-12-05.
 
 ## Stage 6: Player bot
 

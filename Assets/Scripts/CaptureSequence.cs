@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using TMPro;
 
-public class CaptureSequence : MonoBehaviour
+public class CaptureSequence : MonoBehaviour, IEpisodeReset
 {
     public static CaptureSequence Instance { get; private set; }
 
@@ -143,6 +143,14 @@ public class CaptureSequence : MonoBehaviour
         bool haveStalkerDestination = false;
         if (stalkerDestination != null) { finalStalkerPos = stalkerDestination.position; haveStalkerDestination = true; }
         else if (inspectorStalkerDestination != null) { finalStalkerPos = inspectorStalkerDestination.position; haveStalkerDestination = true; }
+
+        // Training mode (stage 5, D45): the same effects at once, without the fades, drag and getting up.
+        if (TrainingMode.IsOn)
+        {
+            CaptureInstantly(playerRoot, stalker, finalWakePos, haveStalkerDestination, finalStalkerPos);
+            running = false;
+            yield break;
+        }
 
         var gm = GameManager.Instance;
         if (gm != null) gm.SetState(GameState.Caught);
@@ -459,6 +467,65 @@ public class CaptureSequence : MonoBehaviour
         StartCoroutine(ShowPrompt("Blind the Stalker by shining your flashlight at its eyes!", 3f));
     }
 
+    // Training mode: the capture's effects in one frame, in the cutscene's order (states, Stalker sent away,
+    // player at the wake point facing the way they faced, clock set to the wake time).
+    void CaptureInstantly(Transform playerRoot, Transform stalker, Vector3 finalWakePos,
+                          bool haveStalkerDestination, Vector3 finalStalkerPos)
+    {
+        var gm = GameManager.Instance;
+        if (gm != null) gm.SetState(GameState.Caught);
+
+        if (stalker != null && haveStalkerDestination)
+        {
+            var stalkerMove = stalker.GetComponent<StalkerMove>();
+            if (stalkerMove != null)
+                stalkerMove.ReturnToPatrol(finalStalkerPos);
+            else
+            {
+                var agent = stalker.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                if (agent != null) { agent.Warp(finalStalkerPos); agent.ResetPath(); agent.isStopped = false; }
+                else stalker.position = finalStalkerPos;
+            }
+        }
+
+        if (playerCamComp == null) playerCamComp = FindObjectOfType<PlayerCam>();
+        Transform camTf = playerCamComp != null ? playerCamComp.transform : Camera.main?.transform;
+        float wakeYaw = camTf != null ? camTf.rotation.eulerAngles.y : playerRoot.eulerAngles.y;
+
+        Vector3 wakePosition = finalWakePos;
+        if (Physics.Raycast(wakePosition + Vector3.up * 5f, Vector3.down, out RaycastHit groundHit, 20f))
+            wakePosition.y = groundHit.point.y + 0.02f;
+        var rb = playerRoot.GetComponent<Rigidbody>();
+        var cc = playerRoot.GetComponent<CharacterController>();
+        Quaternion upright = Quaternion.Euler(0f, wakeYaw, 0f);
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = wakePosition;
+            rb.rotation = upright;
+        }
+        if (cc != null) cc.enabled = false;
+        playerRoot.position = wakePosition;
+        playerRoot.rotation = upright;
+        if (cc != null) cc.enabled = true;
+        if (playerCamComp != null) playerCamComp.SetRotation(upright);
+
+        if (overrideTimeOnWake)
+        {
+            var sunCtrl = FindObjectOfType<SunlightControl>();
+            if (sunCtrl != null) sunCtrl.SetTimeOfDay(wakeTimeOfDay, 0f);
+        }
+
+        if (gm != null)
+        {
+            gm.SetState(GameState.Dragging);
+            gm.SetState(GameState.GettingUp);
+            gm.SetState(GameState.EscapeSequence);
+        }
+        RunLog.Event("training.capture_instant").Vec("p_pos", wakePosition).Send();
+    }
+
     IEnumerator ShowPrompt(string message, float duration)
     {
         promptText.text = message;
@@ -500,5 +567,40 @@ public class CaptureSequence : MonoBehaviour
             yield return null;
         }
         overlayImage.color = new Color(c.r, c.g, c.b, to);
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Capture;
+    bool startPromptActive;
+    bool haveStartVignette;
+    bool startVignetteActive;
+    float startVignetteIntensity;
+
+    public void CaptureEpisodeStart()
+    {
+        if (promptText != null) startPromptActive = promptText.gameObject.activeSelf;
+        if (globalVolume != null && globalVolume.profile.TryGet<Vignette>(out var vig))
+        {
+            haveStartVignette = true;
+            startVignetteActive = vig.active;
+            startVignetteIntensity = vig.intensity.value;
+        }
+    }
+
+    // Stops a cutscene in progress and clears its overlay. The player, camera and Stalker reset themselves.
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();
+        running = false;
+        t = 0f;
+        if (overlayImage != null) overlayImage.color = new Color(0f, 0f, 0f, 0f);
+        if (overlayCanvas != null) overlayCanvas.enabled = false;
+        if (promptText != null) promptText.gameObject.SetActive(startPromptActive);
+        if (haveStartVignette && globalVolume.profile.TryGet<Vignette>(out var vig))
+        {
+            vig.active = startVignetteActive;
+            vig.intensity.value = startVignetteIntensity;
+        }
     }
 }

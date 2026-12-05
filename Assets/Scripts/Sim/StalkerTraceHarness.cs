@@ -55,6 +55,49 @@ public class StalkerTraceHarness : MonoBehaviour
 
         int s = System.Array.IndexOf(args, "-stalkerTraceScenario");
         if (s >= 0 && s + 1 < args.Length) h.scenario = args[s + 1];
+
+        if (h.scenario == "reset")
+        {
+            // Stage 5b check: the default script, three episodes with the same seed, reset in place between them.
+            h.scenario = "default";
+            h.resetCheck = true;
+            var m = EpisodeManager.Create(RandomSeed);
+            m.SeedForEpisode = _ => RandomSeed;
+            m.maxEpisodeSeconds = 0f;
+            m.quitWhenDone = false;
+        }
+    }
+
+    // "reset" (stage 5b): runs the default script as episodes of at most ResetEpisodeFrames frames (an episode
+    // also ends when the game ends it, for example the death in training mode), resetting in place between them
+    // with the same seed. Each episode is written under an "EPISODE n" line; all must be identical.
+    const int ResetEpisodeFrames = 1500;
+    const int ResetEpisodes = 3;
+    bool resetCheck;
+    bool episodeEnding;
+    bool finishAfterThisFrame;
+    int episodeNumber = 1;
+
+    void OnEpisodeEnded(EpisodeInfo e, string reason)
+    {
+        episodeEnding = true;
+        writer?.WriteLine($"EPISODE_END {reason} frames={frame}");
+        if (e.Episode >= ResetEpisodes) finishAfterThisFrame = true;   // after this frame's line, like the others
+    }
+
+    void OnEpisodeStarted(EpisodeInfo e)
+    {
+        episodeEnding = false;
+        episodeNumber = e.Episode;
+        frame = 0;
+        phase = 0;
+        phaseStartTime = 0f;
+        escapeSequenceSince = -1f;
+        wobbleStart = 0f;
+        pickupsDone = 0;
+        nextViewPlaceTime = 0f;
+        fleeDirection = Vector3.zero;
+        writer?.WriteLine($"EPISODE {e.Episode}");
     }
 
     // "default": chase, catch, stun, hits, death. (Since D34 step M2 the Stalker is active from the start;
@@ -71,6 +114,7 @@ public class StalkerTraceHarness : MonoBehaviour
     // "battery": flashlight on until the battery runs out, a refused switch-on, then a switch-on after recharging.
     // "input":   the real player controller driven through ScriptedInputSource (no Stalker involvement);
     //            traces the player instead of the Stalker.
+    // "reset":   stage 5b: the default script as three episodes with the same seed, reset in place between them.
     string scenario = "default";
     ScriptedInputSource scripted;
     FlashlightController flashlightController;
@@ -111,12 +155,20 @@ public class StalkerTraceHarness : MonoBehaviour
 
         writer = new StreamWriter(outputPath, false, new UTF8Encoding(false));
         StalkerMove.SignalRaised += OnSignal;
+        if (resetCheck)
+        {
+            EpisodeManager.EpisodeStarted += OnEpisodeStarted;
+            EpisodeManager.EpisodeEnded += OnEpisodeEnded;
+            writer.WriteLine("EPISODE 1");
+        }
         Debug.Log($"[StalkerTrace] Writing {outputPath}");
     }
 
     void OnDestroy()
     {
         StalkerMove.SignalRaised -= OnSignal;
+        EpisodeManager.EpisodeStarted -= OnEpisodeStarted;
+        EpisodeManager.EpisodeEnded -= OnEpisodeEnded;
         writer?.Dispose();
     }
 
@@ -128,6 +180,11 @@ public class StalkerTraceHarness : MonoBehaviour
     void Update()
     {
         if (writer == null) return;
+        if (resetCheck && !episodeEnding && frame >= ResetEpisodeFrames && EpisodeManager.Instance != null)
+        {
+            EpisodeManager.Instance.EndEpisode("requested");
+            return;
+        }
         RunScript();
     }
 
@@ -186,7 +243,7 @@ public class StalkerTraceHarness : MonoBehaviour
             if (inCapture) { scripted.Move = Vector2.zero; return; }
             Aim(stalker.transform.position + Vector3.up * 2f);
 
-            float t = Time.time;
+            float t = EpisodeClock.Now;
             scripted.Move = Vector2.zero;
             scripted.Crouch = false;
             scripted.Sprint = false;
@@ -211,7 +268,7 @@ public class StalkerTraceHarness : MonoBehaviour
             scripted.Move = Vector2.zero;
             scripted.Sprint = false;
             var site = RitualSite.Current;
-            if (site != null && !inCapture && pickupsDone < 3 && Time.time >= 4f + 8f * pickupsDone)
+            if (site != null && !inCapture && pickupsDone < 3 && EpisodeClock.Now >= 4f + 8f * pickupsDone)
             {
                 var candles = new List<RitualCandle>(FindObjectsByType<RitualCandle>(FindObjectsSortMode.None));
                 candles.Sort((x, y) => string.CompareOrdinal(x.Id, y.Id));
@@ -242,7 +299,7 @@ public class StalkerTraceHarness : MonoBehaviour
                 phase = 1;
             }
             if (inCapture) { scripted.Move = Vector2.zero; scripted.Sprint = false; return; }
-            float ft = Time.time;
+            float ft = EpisodeClock.Now;
             if (ft < 6f) { Aim(stalker.transform.position + Vector3.up * 2f); scripted.Move = Vector2.zero; scripted.Sprint = false; }
             else
             {
@@ -269,12 +326,12 @@ public class StalkerTraceHarness : MonoBehaviour
             if (inCapture) { scripted.Move = Vector2.zero; return; }
             if (gs == GameState.EscapeSequence && phase == 1)
             {
-                if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
-                if (Time.time - escapeSequenceSince > 2f) { phase = 2; nextViewPlaceTime = 0f; }
+                if (escapeSequenceSince < 0f) escapeSequenceSince = EpisodeClock.Now;
+                if (EpisodeClock.Now - escapeSequenceSince > 2f) { phase = 2; nextViewPlaceTime = 0f; }
             }
             if (phase == 2) StepIntoView();
             Aim(stalker.transform.position + Vector3.up * 2f);
-            scripted.Move = new Vector2(Mathf.FloorToInt(Time.time / 1.5f) % 2 == 0 ? 1f : -1f, 0f);
+            scripted.Move = new Vector2(Mathf.FloorToInt(EpisodeClock.Now / 1.5f) % 2 == 0 ? 1f : -1f, 0f);
             return;
         }
 
@@ -293,7 +350,7 @@ public class StalkerTraceHarness : MonoBehaviour
                 phase = 1;
             }
             Vector3 toStalker = stalker.transform.position - playerCam.transform.position; toStalker.y = 0f;
-            bool lookAt = Time.time >= 8f && Time.time < 10f;
+            bool lookAt = EpisodeClock.Now >= 8f && EpisodeClock.Now < 10f;
             Aim(lookAt ? stalker.transform.position + Vector3.up * 2f : playerCam.transform.position - toStalker.normalized * 10f);
             return;
         }
@@ -314,8 +371,8 @@ public class StalkerTraceHarness : MonoBehaviour
                     if (gm != null && !gm.hasBeenCaught) StepIntoView();
                     if (gs == GameState.EscapeSequence)
                     {
-                        if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
-                        if (Time.time - escapeSequenceSince > 2f)
+                        if (escapeSequenceSince < 0f) escapeSequenceSince = EpisodeClock.Now;
+                        if (EpisodeClock.Now - escapeSequenceSince > 2f)
                         {
                             Vector3 dir = player.transform.position - stalker.transform.position;
                             dir.y = 0f;
@@ -337,11 +394,11 @@ public class StalkerTraceHarness : MonoBehaviour
                             // Aim like a person under attack: on its middle, wobbling +-35 degrees sideways and
                             // +-15 degrees up and down (the owner's run log, 2026-11-27, showed 5 to 30 degrees off sideways).
                             Vector3 to = stalker.transform.position + Vector3.up * (stalker.EyeHeightWorld * 0.55f) - playerCam.transform.position;
-                            float wt = Time.time - wobbleStart;
+                            float wt = EpisodeClock.Now - wobbleStart;
                             Quaternion wobble = Quaternion.Euler(15f * Mathf.Sin(wt * 2f * Mathf.PI / 0.9f), 35f * Mathf.Sin(wt * 2f * Mathf.PI / 1.3f), 0f);
                             if (to.sqrMagnitude > 0.01f) playerCam.SetRotation(Quaternion.LookRotation(to) * wobble);
                         }
-                        else wobbleStart = Time.time;
+                        else wobbleStart = EpisodeClock.Now;
                     }
                     break;
             }
@@ -375,19 +432,19 @@ public class StalkerTraceHarness : MonoBehaviour
         {
             case 0: // stand 40 m away (outside proximity activation), looking at the Stalker
                 Place(stalkerStart + away * 40f);
-                phase = 1; phaseStartTime = Time.time;
+                phase = 1; phaseStartTime = EpisodeClock.Now;
                 break;
 
             case 1: // keep looking for 0.6 s, so the Stalker counts as "seen"
                 Aim(stalker.transform.position + Vector3.up * stalker.EyeHeightWorld);
-                if (Time.time - phaseStartTime > 0.6f) { phase = 2; phaseStartTime = Time.time; }
+                if (EpisodeClock.Now - phaseStartTime > 0.6f) { phase = 2; phaseStartTime = EpisodeClock.Now; }
                 break;
 
             case 2: // look away, then step into the Stalker's view; the chase and the capture follow on their own
                 Aim(playerCam.transform.position + away * 10f);
                 if (gm != null && gm.hasBeenCaught) phase = 3;
                 else if (stalker.activated) StepIntoView();
-                else if (!stalker.activated && Time.time - phaseStartTime > 1.5f)
+                else if (!stalker.activated && EpisodeClock.Now - phaseStartTime > 1.5f)
                 {
                     // Sight activation did not happen (line of sight can be blocked by terrain):
                     // step inside the proximity-activation radius instead.
@@ -408,8 +465,8 @@ public class StalkerTraceHarness : MonoBehaviour
             case 3: // wait for the capture sequence to finish
                 if (gs == GameState.EscapeSequence)
                 {
-                    if (escapeSequenceSince < 0f) escapeSequenceSince = Time.time;
-                    if (Time.time - escapeSequenceSince > 2f)
+                    if (escapeSequenceSince < 0f) escapeSequenceSince = EpisodeClock.Now;
+                    if (EpisodeClock.Now - escapeSequenceSince > 2f)
                     {
                         // Stand 22 m from the Stalker with the flashlight on its eyes.
                         Vector3 dir = player.transform.position - stalker.transform.position;
@@ -417,14 +474,14 @@ public class StalkerTraceHarness : MonoBehaviour
                         dir = dir.sqrMagnitude > 0.01f ? dir.normalized : away;
                         Place(stalker.transform.position + dir * 22f);
                         if (flashlight != null) flashlight.enabled = true;
-                        phase = 4; phaseStartTime = Time.time;
+                        phase = 4; phaseStartTime = EpisodeClock.Now;
                     }
                 }
                 break;
 
             case 4: // keep the beam on the Stalker for 6 s, then switch it off and stand still
                 Aim(stalker.transform.position + Vector3.up * stalker.EyeHeightWorld);
-                if (Time.time - phaseStartTime > 6f)
+                if (EpisodeClock.Now - phaseStartTime > 6f)
                 {
                     if (flashlight != null) flashlight.enabled = false;
                     phase = 5;
@@ -445,7 +502,7 @@ public class StalkerTraceHarness : MonoBehaviour
     // The scripted timeline (game seconds), shared by the "input" and "keys" scenarios.
     InputStep InputTimeline()
     {
-        float t = Time.time;
+        float t = EpisodeClock.Now;
         var s = new InputStep();
         if (t >= 0.5f && t < 3.5f) s.Move = new Vector2(0f, 1f);                            // walk
         if (t >= 3.5f && t < 8.5f) { s.Move = new Vector2(0f, 1f); s.Sprint = true; }        // sprint until stamina runs out
@@ -507,12 +564,12 @@ public class StalkerTraceHarness : MonoBehaviour
     Vector3 fleeDirection;
     void StepIntoView()
     {
-        if (!stalker.activated || stalker.IsChasing || stalker.IsStunned || Time.time < nextViewPlaceTime) return;
+        if (!stalker.activated || stalker.IsChasing || stalker.IsStunned || EpisodeClock.Now < nextViewPlaceTime) return;
         Vector3 forward = stalker.transform.forward;
         forward.y = 0f;
         forward = forward.sqrMagnitude > 0.01f ? forward.normalized : Vector3.forward;
         Place(stalker.transform.position + forward * 18f);
-        nextViewPlaceTime = Time.time + 2f;
+        nextViewPlaceTime = EpisodeClock.Now + 2f;
     }
 
     void Place(Vector3 pos)
@@ -545,7 +602,7 @@ public class StalkerTraceHarness : MonoBehaviour
         if (scenario == "input" || scenario == "keys" || scenario == "battery" || scenario == "fly")
         {
             sb.Append("f=").Append(frame);
-            sb.Append(" t=").Append(F(Time.time, 2));
+            sb.Append(" t=").Append(F(EpisodeClock.Now, 2));
             sb.Append(" p=").Append(V(player.transform.position));
             if (playerBody != null) sb.Append(" v=").Append(V(playerBody.linearVelocity));
             sb.Append(" stam=").Append(F(player.currentStamina, 3));
@@ -564,7 +621,7 @@ public class StalkerTraceHarness : MonoBehaviour
         }
 
         sb.Append("f=").Append(frame);
-        sb.Append(" t=").Append(F(Time.time, 2));
+        sb.Append(" t=").Append(F(EpisodeClock.Now, 2));
         sb.Append(" ph=").Append(phase);
         sb.Append(" pos=").Append(V(stalker.transform.position));
         sb.Append(" yaw=").Append(F(stalker.transform.eulerAngles.y, 3));
@@ -607,6 +664,22 @@ public class StalkerTraceHarness : MonoBehaviour
             sb.Append(" bhead=").Append(F(Vector3.Angle(flashlight.transform.forward, head - o), 1));
             sb.Append(" spot=").Append(F(flashlight.spotAngle, 1));
         }
+        if (resetCheck)
+        {
+            // Full precision for the reset check (stage 5b): the clock, the player and the camera.
+            sb.Append(" now=").Append(EpisodeClock.Now.ToString("R", CultureInfo.InvariantCulture));
+            Vector3 pp = player.transform.position;
+            sb.Append(" pr=").Append(pp.x.ToString("R", CultureInfo.InvariantCulture)).Append(',')
+              .Append(pp.y.ToString("R", CultureInfo.InvariantCulture)).Append(',').Append(pp.z.ToString("R", CultureInfo.InvariantCulture));
+            if (playerCam != null)
+            {
+                Vector3 cp = playerCam.transform.position;
+                Quaternion cr = playerCam.transform.rotation;
+                sb.Append(" cr=").Append(cp.x.ToString("R", CultureInfo.InvariantCulture)).Append(',')
+                  .Append(cp.y.ToString("R", CultureInfo.InvariantCulture)).Append(',').Append(cp.z.ToString("R", CultureInfo.InvariantCulture))
+                  .Append(',').Append(cr.y.ToString("R", CultureInfo.InvariantCulture));
+            }
+        }
         WriteLineAndAdvance(TotalFrames);
     }
 
@@ -615,15 +688,23 @@ public class StalkerTraceHarness : MonoBehaviour
         writer.WriteLine(sb.ToString());
 
         frame++;
-        if (frame >= totalFrames)
+        if (resetCheck)   // episodes end through the EpisodeManager
         {
-            writer.WriteLine("END");
-            writer.Flush();
-            writer.Dispose();
-            writer = null;
-            Debug.Log("[StalkerTrace] Finished.");
-            Application.Quit(0);
+            if (finishAfterThisFrame) FinishTrace();
+            return;
         }
+        if (frame >= totalFrames) FinishTrace();
+    }
+
+    void FinishTrace()
+    {
+        if (writer == null) return;
+        writer.WriteLine("END");
+        writer.Flush();
+        writer.Dispose();
+        writer = null;
+        Debug.Log("[StalkerTrace] Finished.");
+        Application.Quit(0);
     }
 
     static string B(bool b) => b ? "1" : "0";

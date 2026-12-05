@@ -8,7 +8,7 @@ using UnityEngine;
 // What hiding does is decided by the senses, not here: StalkerPerception cannot see a hidden player
 // unless it watched them hide or is right next to them. Noise is unaffected (crouch steps are still
 // heard), and entering a spot makes a small rustle (D22: hiding 8 m).
-public class PlayerHiding : MonoBehaviour
+public class PlayerHiding : MonoBehaviour, IEpisodeReset
 {
     [Tooltip("Audible radius (m) of the rustle when hiding in a new spot (D22).")]
     public float hideNoise = 8f;
@@ -78,5 +78,18 @@ public class PlayerHiding : MonoBehaviour
     void OnDestroy()
     {
         if (effect != null) Destroy(effect.gameObject);
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.PlayerParts;
+    public void CaptureEpisodeStart() { }
+
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        IsHidden = false;
+        CurrentSpot = null;
+        rustledSpot = null;
+        if (effect != null) effect.Show(false);
     }
 }

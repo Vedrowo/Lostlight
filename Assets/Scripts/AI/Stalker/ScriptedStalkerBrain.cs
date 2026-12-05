@@ -66,22 +66,22 @@ public class ScriptedStalkerBrain : IStalkerBrain
         percept = default;
         Transform target = perception.Player;
         if (target == null) return false;
-        if (Time.time < state.ActivationTime + 0.1f) return false;
+        if (EpisodeClock.Now < state.ActivationTime + 0.1f) return false;
 
         percept = perception.SensePlayer(target);
         if (percept.CanSee)
         {
             // Seen: the Stalker knows exactly where the player is, and which way they face.
-            memory.RecordSighting(target.position, Time.time);
+            memory.RecordSighting(target.position, EpisodeClock.Now);
             memory.LastSeenFacing = percept.PlayerFacing;
-            memory.LastSeenFacingTime = Time.time;
+            memory.LastSeenFacingTime = EpisodeClock.Now;
             memory.LastSeenVelocity = perception.TargetVelocity(target);   // visible movement while seen
             sawThisFrame = true;
         }
         else if (percept.CanHear)
         {
             // Heard: it knows where the noise came from (D22).
-            memory.RecordSighting(percept.HeardPosition, Time.time);
+            memory.RecordSighting(percept.HeardPosition, EpisodeClock.Now);
 
             // Endgame (D39): a candle pulse from a hiding spot gives the hiding player away.
             if (state.InEndgame && percept.HeardKind == "candle_pulse" && memory.SuspectedSpot == null)
@@ -120,23 +120,52 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
     // ---------- Neutral ----------
 
+    public enum NeutralReaction { None, Hunt, Stalk, Investigate }
+
+    // What a Neutral Stalker does about what it sensed this frame (D43): seen or heard close, it hunts; seen far,
+    // it stalks (sight is certain); only heard, from farther than closeHearRange, it goes to look (sound is not).
+    // A candle ping (D39) is the exception: it is meant to draw it in to stalk, so it still stalks.
+    public static NeutralReaction ReactionInNeutral(bool canSee, float seenDistance, bool canHear, float heardDistance,
+                                                    bool heardCandlePing, float huntRange, float closeHearRange)
+    {
+        if (canSee) return seenDistance <= huntRange ? NeutralReaction.Hunt : NeutralReaction.Stalk;
+        if (!canHear) return NeutralReaction.None;
+        if (heardDistance <= closeHearRange) return NeutralReaction.Hunt;
+        return heardCandlePing ? NeutralReaction.Stalk : NeutralReaction.Investigate;
+    }
+
     void NeutralThink(StalkerPerception.PlayerPercept percept, bool perceived)
     {
         if (perceived)
         {
-            bool close = (percept.CanSee && FlatDistanceTo(memory.LastSeenPosition) <= owner.huntRange)
-                      || (!percept.CanSee && percept.CanHear && FlatDistanceTo(percept.HeardPosition) <= owner.closeHearRange);
-            if (close)
+            var reaction = ReactionInNeutral(percept.CanSee, FlatDistanceTo(memory.LastSeenPosition),
+                percept.CanHear, FlatDistanceTo(percept.HeardPosition), percept.HeardKind == "candle_ping",
+                owner.huntRange, owner.closeHearRange);
+            if (reaction == NeutralReaction.Hunt)
             {
                 StartHunt(percept);
                 ActiveThink(percept, perceived);
+                return;
             }
-            else
+            if (reaction == NeutralReaction.Stalk)
             {
                 actions.ResetPatrolRoute();
                 state.EnterStalk(percept.CanSee ? "seen_far" : "heard_far");
                 BeginStalking();
                 PassiveThink(percept, perceived);
+                return;
+            }
+            if (reaction == NeutralReaction.Investigate) StartInvestigate(percept);
+        }
+
+        if (neutralLead == StalkerActionKind.Investigate)
+        {
+            state.SetAction(StalkerMode.Neutral, StalkerActionKind.Investigate);
+            bool arrived = actions.WalkTo(leadPoint, owner.investigateSpeed);
+            if (arrived || EpisodeClock.Now > leadUntil)
+            {
+                RunLog.Event("stalker.investigate_end").Str("reason", arrived ? "arrived" : "timeout").Send();
+                StartNeutralSearch(leadPoint, "investigated");
             }
             return;
         }
@@ -150,12 +179,64 @@ public class ScriptedStalkerBrain : IStalkerBrain
             return;
         }
 
+        if (neutralLead == StalkerActionKind.Search)
+        {
+            state.SetAction(StalkerMode.Neutral, StalkerActionKind.Search);
+            actions.SearchStep(leadPoint, owner.neutralSearchRadius);
+            if (EpisodeClock.Now > leadUntil)
+            {
+                neutralLead = StalkerActionKind.None;
+                var searched = StalkerPatrol.AreaAt(actions.PatrolAreas, leadPoint);
+                if (searched != null) MarkChecked(searched, "neutral_search");
+                RunLog.Event("stalker.neutral_search_end").Send();
+                actions.ResetPatrolRoute();
+            }
+            return;
+        }
+
         state.SetAction(StalkerMode.Neutral, StalkerActionKind.Patrol);
         Patrol();
     }
 
+    // ---------- Investigate and Search in Neutral (D43, 2026-11-29) ----------
+    // A far noise it only heard is not certain: it walks to where it came from (Investigate), and if nothing is
+    // there it searches around it for a while (Search), then patrols again. A stalk that loses the player ends
+    // with the same search where it last believed the player to be.
+
+    StalkerActionKind neutralLead;   // None, Investigate or Search
+    Vector3 leadPoint;
+    float leadUntil;
+
+    void StartInvestigate(StalkerPerception.PlayerPercept percept)
+    {
+        Vector3 to = percept.HeardPosition;
+        bool fresh = neutralLead != StalkerActionKind.Investigate;
+        if (fresh || (to - leadPoint).sqrMagnitude > 25f)
+            RunLog.Event("stalker.investigate").Str("kind", percept.HeardKind).Num("dist", FlatDistanceTo(to))
+                .Vec("to", to).Bool("update", !fresh).Send();
+        if (fresh) leadUntil = EpisodeClock.Now + owner.investigateMaxTime;
+        neutralLead = StalkerActionKind.Investigate;
+        leadPoint = to;
+        // A fresh noise is a better lead than a casual look at a passing spot.
+        if (passingSpot != null)
+        {
+            if (memory.SuspectedSpot == passingSpot) memory.SuspectedSpot = null;
+            passingSpot = null;
+        }
+    }
+
+    void StartNeutralSearch(Vector3 centre, string from)
+    {
+        neutralLead = StalkerActionKind.Search;
+        leadPoint = centre;
+        leadUntil = EpisodeClock.Now + owner.neutralSearchDuration;
+        actions.ResetSearchTimer();
+        RunLog.Event("stalker.neutral_search").Str("from", from).Vec("centre", centre).Send();
+    }
+
     void StartHunt(StalkerPerception.PlayerPercept percept)
     {
+        neutralLead = StalkerActionKind.None;
         memory.CheckedRememberedSpots = false;
         state.EnterChase(perception.Player, percept);
         heardOnlyTimer = 0f;
@@ -172,7 +253,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             memory.CheckedRememberedSpots = false;
             state.EnterChase(perception.Player, percept);
         }
-        else if (state.IsChasing && !state.IsSearching && Time.time > memory.LastSeenTime + ChasePersistence && ReachedLastKnownInEndgame())
+        else if (state.IsChasing && !state.IsSearching && EpisodeClock.Now > memory.LastSeenTime + ChasePersistence && ReachedLastKnownInEndgame())
         {
             state.LosePlayer(percept.Distance);
         }
@@ -199,7 +280,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             // If it watched the player hide, it goes straight to that spot (stage 4e).
             // While a swing is under way (D36) the attack moves the Stalker; the chase waits. Between swings,
             // while the attack recharges, it keeps a striking distance instead of pressing into the player (D38).
-            bool recharging = Time.time < state.LastAttackTime + owner.attackCooldown;
+            bool recharging = EpisodeClock.Now < state.LastAttackTime + owner.attackCooldown;
             bool evading = UpdateEvade(percept);
             if (state.IsAttacking) { }
             else if (evading)
@@ -237,7 +318,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             else
                 actions.SearchStep();
             state.SetAction(StalkerMode.Active, checkingSpot ? StalkerActionKind.CheckSpot : StalkerActionKind.SearchLastKnown);
-            if (Time.time > state.SearchStartTime + owner.searchDuration)
+            if (EpisodeClock.Now > state.SearchStartTime + owner.searchDuration)
             {
                 // The search covered the area where the player was lost (stage 4g).
                 var searched = StalkerPatrol.AreaAt(actions.PatrolAreas, memory.LastSeenPosition);
@@ -271,7 +352,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         {
             string end = state.IsAttacking ? "attack"
                 : FlatDistanceTo(evadePoint) < 2f ? "reached"
-                : Time.time > evadeUntil ? "timeout" : null;
+                : EpisodeClock.Now > evadeUntil ? "timeout" : null;
             if (end == null) return true;
             evadeActive = false;
             RunLog.Event("stalker.evade_end").Str("reason", end).Send();
@@ -280,7 +361,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
         if (!owner.canEvade || !beamLanded || state.IsAttacking) return false;
         float dist = FlatDistanceTo(memory.LastSeenPosition);   // seen this frame, so exact
-        if (dist <= owner.stunMaxDistance || Time.time < lastEvadeTime + owner.evadeCooldown) return false;
+        if (dist <= owner.stunMaxDistance || EpisodeClock.Now < lastEvadeTime + owner.evadeCooldown) return false;
         if (evadeRng.NextDouble() >= owner.evadeChance) return false;
 
         float randomSide = evadeRng.NextDouble() < 0.5 ? -1f : 1f;
@@ -291,8 +372,8 @@ public class ScriptedStalkerBrain : IStalkerBrain
             return false;
         evadeActive = true;
         evadePoint = point;
-        evadeUntil = Time.time + owner.evadeMaxTime;
-        lastEvadeTime = Time.time;
+        evadeUntil = EpisodeClock.Now + owner.evadeMaxTime;
+        lastEvadeTime = EpisodeClock.Now;
         RunLog.Event("stalker.evade").Num("dist", dist).Str("side", side > 0f ? "right" : "left").Vec("to", point).Send();
         return true;
     }
@@ -342,13 +423,14 @@ public class ScriptedStalkerBrain : IStalkerBrain
     {
         stalkSession = state.StalkStartTime;
         passiveMove = StalkerActionKind.Follow;
+        neutralLead = StalkerActionKind.None;
         tracking = false;
         hasStand = false;
         lookedAtTimer = 0f;
         unawareTimer = 0f;
         creeping = false;
         nextReplanTime = 0f;
-        nextNoiseTime = Time.time + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax) * 0.5f;
+        nextNoiseTime = EpisodeClock.Now + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax) * 0.5f;
         knownCandlesPlaced = RitualSite.Current != null ? RitualSite.Current.PlacedCount : 0;
     }
 
@@ -359,18 +441,15 @@ public class ScriptedStalkerBrain : IStalkerBrain
         Vector3 believed = memory.LastSeenPosition;
         float dist = FlatDistanceTo(believed);
 
-        // Lost track: give up and patrol, starting with the zone where it lost the player.
-        if (Time.time - memory.LastSeenTime > owner.stalkLoseTime)
+        // Lost track: give up, search where it believed the player to be (D43), then patrol.
+        if (EpisodeClock.Now - memory.LastSeenTime > owner.stalkLoseTime)
         {
             state.EndStalk("lost");
             passiveMove = StalkerActionKind.None;
             actions.ReleaseHold();
-            var area = StalkerPatrol.AreaAt(actions.PatrolAreas, believed);
-            actions.BeginPatrolVisit(area);
-            if (area != null)
-                RunLog.Event("stalker.patrol_zone").Str("zone", area.Id).Str("from", "stalk_lost").Num("age", -1f).Send();
-            state.SetAction(StalkerMode.Neutral, StalkerActionKind.Patrol);
-            Patrol();
+            StartNeutralSearch(believed, "stalk_lost");
+            state.SetAction(StalkerMode.Neutral, StalkerActionKind.Search);
+            actions.SearchStep(leadPoint, owner.neutralSearchRadius);
             return;
         }
 
@@ -399,7 +478,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         if (lookedAtTimer >= owner.lookedAtTime && passiveMove != StalkerActionKind.Withdraw)
         {
             lookedAtTimer = 0f;
-            if (Time.time - lastWithdrawTime < owner.lookedAgainWindow && Random.value < owner.lookedAgainStrikeChance)
+            if (EpisodeClock.Now - lastWithdrawTime < owner.lookedAgainWindow && Random.value < owner.lookedAgainStrikeChance)
             {
                 RunLog.Event("stalker.strike").Str("reason", "looked_at_again").Num("dist", dist).Send();
                 passiveMove = StalkerActionKind.None;
@@ -422,7 +501,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             hasStand = false;
         }
         else if (perceived) tracking = false;
-        else if (!tracking && passiveMove != StalkerActionKind.Withdraw && Time.time - memory.LastSeenTime >= owner.trackDelay)
+        else if (!tracking && passiveMove != StalkerActionKind.Withdraw && EpisodeClock.Now - memory.LastSeenTime >= owner.trackDelay)
             StartTracking();
         if (tracking)
         {
@@ -439,7 +518,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         // losing sight of them ends the creep. Without this, the follow band (20 to 35 m) kept it outside
         // strikeRange (15 m), so an unaware player standing near cover was only struck on patience.
         if (sawThisFrame) unawareTimer = percept.PlayerLooking ? 0f : unawareTimer + Time.deltaTime;
-        else if (Time.time - memory.LastSeenTime > 1f) unawareTimer = 0f;
+        else if (EpisodeClock.Now - memory.LastSeenTime > 1f) unawareTimer = 0f;
         if (!creeping && sawThisFrame && passiveMove != StalkerActionKind.Withdraw
             && unawareTimer >= owner.creepDelay && dist > owner.strikeRange)
         {
@@ -475,15 +554,15 @@ public class ScriptedStalkerBrain : IStalkerBrain
             case StalkerActionKind.MakeNoise:
                 actions.HoldAndFace(believed);
                 passiveMove = StalkerActionKind.Watch;
-                if (Time.time >= nextNoiseTime && sawThisFrame && !percept.PlayerLooking && dist <= owner.stalkNoiseMaxDistance)
+                if (EpisodeClock.Now >= nextNoiseTime && sawThisFrame && !percept.PlayerLooking && dist <= owner.stalkNoiseMaxDistance)
                 {
                     actions.MakeStalkNoise();
                     RunLog.Event("stalker.stalk_noise").Num("dist", dist).Send();
-                    nextNoiseTime = Time.time + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax);
+                    nextNoiseTime = EpisodeClock.Now + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax);
                     passiveMove = StalkerActionKind.MakeNoise;
                 }
                 bool outOfBand = dist < owner.followMinDistance - 5f || dist > owner.followMaxDistance + 5f;
-                if (Time.time >= watchUntil || outOfBand)
+                if (EpisodeClock.Now >= watchUntil || outOfBand)
                 {
                     passiveMove = StalkerActionKind.Follow;
                     hasStand = false;
@@ -493,11 +572,11 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
             default: // Follow
                 passiveMove = StalkerActionKind.Follow;
-                if (!hasStand || Time.time >= nextReplanTime) PlanFollow(believed);
+                if (!hasStand || EpisodeClock.Now >= nextReplanTime) PlanFollow(believed);
                 if (hasStand && actions.WalkTo(standPoint, owner.stalkSpeed))
                 {
                     passiveMove = StalkerActionKind.Watch;
-                    watchUntil = Time.time + Random.Range(owner.watchTimeMin, owner.watchTimeMax);
+                    watchUntil = EpisodeClock.Now + Random.Range(owner.watchTimeMin, owner.watchTimeMax);
                 }
                 else if (!hasStand)
                 {
@@ -515,14 +594,14 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
     void PlanFollow(Vector3 believed)
     {
-        Vector3? facing = Time.time - memory.LastSeenFacingTime < 10f ? memory.LastSeenFacing : (Vector3?)null;
+        Vector3? facing = EpisodeClock.Now - memory.LastSeenFacingTime < 10f ? memory.LastSeenFacing : (Vector3?)null;
         // Peek points: at a trunk's edge, so it can see the player from cover (watching from fully behind a
         // trunk would block its own view).
         hasStand = StalkerCover.TryFindStandPoint(believed, owner.transform.position, owner.followMinDistance, owner.followMaxDistance,
                                                   owner.followMaxHop, facing, owner.playerSeeAngle + 20f, false,
                                                   BodyRadius, actions.NavFilter, actions.ScratchPath, out standPoint,
                                                   peek: true, sightMask: owner.obstacleMask, eyeHeight: owner.EyeHeightWorld);
-        nextReplanTime = Time.time + 2f;
+        nextReplanTime = EpisodeClock.Now + 2f;
     }
 
     // Where the player would be now if they kept moving as when last seen (capped), on the Stalker's NavMesh.
@@ -542,7 +621,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
     void StartWithdraw(Vector3 believed)
     {
-        Vector3? facing = Time.time - memory.LastSeenFacingTime < 10f ? memory.LastSeenFacing : (Vector3?)null;
+        Vector3? facing = EpisodeClock.Now - memory.LastSeenFacingTime < 10f ? memory.LastSeenFacing : (Vector3?)null;
         hasStand = StalkerCover.TryFindStandPoint(believed, owner.transform.position, owner.withdrawDistance - 10f, owner.withdrawDistance + 10f,
                                                   60f, facing, owner.playerSeeAngle + 20f, true,
                                                   BodyRadius, actions.NavFilter, actions.ScratchPath, out standPoint);
@@ -557,7 +636,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         passiveMove = StalkerActionKind.Withdraw;
         creeping = false;
         unawareTimer = 0f;
-        lastWithdrawTime = Time.time;
+        lastWithdrawTime = EpisodeClock.Now;
         actions.ReleaseHold();
         RunLog.Event("stalker.withdraw").Vec("to", standPoint).Send();
     }
@@ -578,7 +657,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         if (sawThisFrame && dist <= owner.strikeRange && !percept.PlayerLooking && PathClear(memory.LastSeenPosition)) return "close_unaware";
         if (sawThisFrame && !percept.LightOn && dist <= owner.followMaxDistance
             && !StalkerCover.AnyCoverNear(memory.LastSeenPosition, owner.openGroundRadius)) return "open_ground";
-        if (Time.time >= state.StalkStartTime + state.StalkPatience && Time.time - memory.LastSeenTime < 5f) return "patience";
+        if (EpisodeClock.Now >= state.StalkStartTime + state.StalkPatience && EpisodeClock.Now - memory.LastSeenTime < 5f) return "patience";
         int placed = RitualSite.Current != null ? RitualSite.Current.PlacedCount : 0;
         if (placed > knownCandlesPlaced) { knownCandlesPlaced = placed; return "ritual"; }
         return null;
@@ -609,7 +688,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
                 RunLog.Event("stalker.patrol_zone")
                     .Str("zone", next.Id)
                     .Str("from", previous != null ? previous.Id : "none")
-                    .Num("age", float.IsNegativeInfinity(last) ? -1f : Time.time - last)
+                    .Num("age", float.IsNegativeInfinity(last) ? -1f : EpisodeClock.Now - last)
                     .Send();
                 // A zone with nothing reachable to walk to counts as checked, so it is not chosen again at once.
                 if (actions.PatrolVisitDone) MarkChecked(next, "empty");
@@ -623,7 +702,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
 
     void MarkChecked(PatrolArea area, string how)
     {
-        memory.MarkAreaChecked(area.Id, Time.time);
+        memory.MarkAreaChecked(area.Id, EpisodeClock.Now);
         RunLog.Event("stalker.zone_checked").Str("zone", area.Id).Str("how", how).Send();
     }
 
@@ -642,7 +721,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
         Vector3 flat = point - owner.transform.position;
         flat.y = 0f;
         bool arrived = flat.magnitude <= owner.hidingSpotCheckDistance;
-        if (arrived || (passing && Time.time > passingDeadline))
+        if (arrived || (passing && EpisodeClock.Now > passingDeadline))
         {
             RunLog.Event("stalker.spot_checked").Str("spot", spot.Id).Bool("found", false).Bool("reached", arrived).Send();
             memory.SuspectedSpot = null;
@@ -668,14 +747,14 @@ public class ScriptedStalkerBrain : IStalkerBrain
         foreach (var spot in HidingSpotRegistry.All)
         {
             if (spot == null || spot.FlatDistance(owner.transform.position) > owner.passingSpotRadius) continue;
-            if (passingRolled.TryGetValue(spot, out float last) && Time.time < last + owner.passingSpotCooldown) continue;
-            passingRolled[spot] = Time.time;
+            if (passingRolled.TryGetValue(spot, out float last) && EpisodeClock.Now < last + owner.passingSpotCooldown) continue;
+            passingRolled[spot] = EpisodeClock.Now;
             if (passingRng.NextDouble() >= owner.passingSpotChance) continue;
 
             memory.SuspectedSpot = spot;
             passingSpot = spot;
             float dist = FlatDistanceTo(actions.SearchPointFor(spot));
-            passingDeadline = Time.time + dist / Mathf.Max(0.5f, owner.searchSpeed) * 2f + 5f;
+            passingDeadline = EpisodeClock.Now + dist / Mathf.Max(0.5f, owner.searchSpeed) * 2f + 5f;
             RunLog.Event("stalker.passing_spot").Str("spot", spot.Id).Num("dist", dist).Send();
             return;
         }
@@ -685,7 +764,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
     // there; outside the endgame this is always true.
     bool ReachedLastKnownInEndgame() =>
         !state.InEndgame || FlatDistanceTo(memory.LastSeenPosition) <= owner.endgameArriveDistance
-        || Time.time > memory.LastSeenTime + owner.endgamePulseChaseLimit;
+        || EpisodeClock.Now > memory.LastSeenTime + owner.endgamePulseChaseLimit;
 
     float ChasePersistence => state.InEndgame ? Mathf.Max(owner.chasePersistence, owner.endgameChasePersistence) : owner.chasePersistence;
 
@@ -720,13 +799,13 @@ public class ScriptedStalkerBrain : IStalkerBrain
     void TryStartAttack()
     {
         Transform target = memory.CurrentTarget;
-        if (target != null && Time.time >= state.LastAttackTime + owner.attackCooldown && !state.IsAttacking)
+        if (target != null && EpisodeClock.Now >= state.LastAttackTime + owner.attackCooldown && !state.IsAttacking)
         {
             float dist = perception.DistanceTo(target);
             if (dist <= owner.attackTriggerRange)
             {
                 actions.StartAttack(target);
-                state.LastAttackTime = Time.time;
+                state.LastAttackTime = EpisodeClock.Now;
             }
         }
     }

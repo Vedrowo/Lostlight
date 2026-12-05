@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-public class FlashlightController : MonoBehaviour
+public class FlashlightController : MonoBehaviour, IEpisodeReset
 {
     [Header("Assign the Flashlight (Spot Light) here")]
     public Light flashlight;
@@ -199,5 +199,33 @@ public class FlashlightController : MonoBehaviour
         batteryBar.value = Mathf.Lerp(batteryBar.value, battery.Percent, Time.deltaTime * 10f);
         if (batteryFill != null)
             batteryFill.color = (!_isOn && !battery.CanTurnOn) ? batteryLowColor : batteryColor;
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Flashlight;
+    EpisodeSnapshot episodeStart;
+    float startBattery;
+    Quaternion startLightRotation;
+
+    public void CaptureEpisodeStart()
+    {
+        startBattery = battery.Percent;
+        if (flashlight != null) startLightRotation = flashlight.transform.localRotation;
+        // Last, so the start values above are part of the snapshot.
+        episodeStart = EpisodeSnapshot.Take(this, nameof(episodeStart), nameof(battery));
+    }
+
+    // Off, with the battery as full as at the start.
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        episodeStart.Restore(this);
+        battery.SetPercent(startBattery);
+        if (flashlight != null)
+        {
+            flashlight.enabled = _isOn;
+            flashlight.transform.localRotation = startLightRotation;
+        }
+        UpdateBatteryBar();
     }
 }

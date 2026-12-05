@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
 
-public class PlayerMovement : MonoBehaviour
+public class PlayerMovement : MonoBehaviour, IEpisodeReset
 {
     [Header("Movement")]
     public float moveSpeed;
@@ -500,6 +500,65 @@ public class PlayerMovement : MonoBehaviour
     PhysicsMaterial frictionlessMaterial;
     PhysicsMaterial gripMaterial;           // used while this script is disabled
 
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Player;
+
+    EpisodeSnapshot episodeStart;
+    Vector3 startPosition;
+    Quaternion startRotation;
+    RigidbodyConstraints startConstraints;
+    bool startUseGravity;
+    bool startKinematic;
+    float startCapsuleHeight;
+    Vector3 startCapsuleCentre;
+    Vector3 startCameraLocalPosition;
+
+    public void CaptureEpisodeStart()
+    {
+        startPosition = transform.position;
+        startRotation = transform.rotation;
+        if (rb != null)
+        {
+            startConstraints = rb.constraints;
+            startUseGravity = rb.useGravity;
+            startKinematic = rb.isKinematic;
+        }
+        if (capsule != null) { startCapsuleHeight = capsule.height; startCapsuleCentre = capsule.center; }
+        if (cameraTransform != null) startCameraLocalPosition = cameraTransform.localPosition;
+        // Last, so the start values above are part of the snapshot.
+        episodeStart = EpisodeSnapshot.Take(this, nameof(episodeStart), nameof(gripMaterial));
+    }
+
+    // Back where the scene put the player, standing still, with full stamina and the movement switched on.
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();
+        enabled = true;   // OnEnable gives the body its frictionless material back (death and cutscenes disable it)
+        episodeStart.Restore(this);
+
+        // The episode's start (stage 5c, EpisodeStarts), or where the scene placed the player. The facing is the camera's (PlayerCam).
+        Vector3 position = EpisodeStarts.Player.IsSet ? EpisodeStarts.Player.Position : startPosition;
+        transform.SetPositionAndRotation(position, startRotation);
+        if (rb != null)
+        {
+            rb.isKinematic = startKinematic;
+            rb.constraints = startConstraints;
+            rb.useGravity = startUseGravity;
+            rb.position = position;
+            rb.rotation = startRotation;
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+        if (capsule != null) { capsule.height = startCapsuleHeight; capsule.center = startCapsuleCentre; }
+        if (cameraTransform != null) cameraTransform.localPosition = startCameraLocalPosition;
+        if (staminaBar != null) staminaBar.value = currentStamina;
+
+    }
+
     private void MyInput()
     {
         PlayerInputFrame frame = input.Current;
@@ -565,7 +624,7 @@ public class PlayerMovement : MonoBehaviour
         float slideJumpCost = slideJumpStaminaCost * maxStamina;
         // A slide must also have lasted slideJumpMinTime, so every landing in a chain slides a moment first.
         bool canJump = !isCrouching
-            || (isSliding && currentStamina >= slideJumpCost && Time.time - slideStartTime >= slideJumpMinTime);
+            || (isSliding && currentStamina >= slideJumpCost && EpisodeClock.Now - slideStartTime >= slideJumpMinTime);
         if (frame.Jump && readyToJump && IsSupported && canJump)
         {
             if (isSliding)
@@ -678,11 +737,11 @@ public class PlayerMovement : MonoBehaviour
         float t = 1f - Mathf.Exp(-groundNormalSmoothing * Time.deltaTime);
         groundNormal = Vector3.Slerp(groundNormal, n, t).normalized;
         groundAngle = Vector3.Angle(Vector3.up, groundNormal);
-        lastGroundedTime = Time.time;
+        lastGroundedTime = EpisodeClock.Now;
     }
 
     // On the ground, or left it less than groundGraceTime ago (and did not jump).
-    bool IsSupported => grounded || (Time.time - lastGroundedTime < groundGraceTime && Time.time - lastJumpTime >= jumpGroundIgnoreTime);
+    bool IsSupported => grounded || (EpisodeClock.Now - lastGroundedTime < groundGraceTime && EpisodeClock.Now - lastJumpTime >= jumpGroundIgnoreTime);
 
     // A ledge lower than stepHeight directly ahead with free space above it.
     private bool StepAhead(Vector3 flatDir)
@@ -717,7 +776,7 @@ public class PlayerMovement : MonoBehaviour
         Vector3 wish = moveDirection.sqrMagnitude > 1f ? moveDirection.normalized : moveDirection;
         float dt = Time.fixedDeltaTime;
 
-        bool justJumped = Time.time - lastJumpTime < jumpGroundIgnoreTime;
+        bool justJumped = EpisodeClock.Now - lastJumpTime < jumpGroundIgnoreTime;
         bool walkable = IsSupported && !justJumped && groundAngle <= maxSlopeAngle;
 
         if (walkable && isSliding)
@@ -865,7 +924,7 @@ public class PlayerMovement : MonoBehaviour
     private void StartSlide()
     {
         isSliding = true;
-        slideStartTime = Time.time;
+        slideStartTime = EpisodeClock.Now;
         isSprinting = false;
         slideNoiseTimer = 0f;
         Vector3 v = rb.linearVelocity;
@@ -873,7 +932,7 @@ public class PlayerMovement : MonoBehaviour
 
         // A small push when the slide starts, along the current movement.
         Vector3 flat = new Vector3(v.x, 0f, v.z);
-        if (slideStartBoost > 0f && flat.sqrMagnitude > 0.0001f && Time.time - lastSlideEndTime >= slideBoostCooldown)
+        if (slideStartBoost > 0f && flat.sqrMagnitude > 0.0001f && EpisodeClock.Now - lastSlideEndTime >= slideBoostCooldown)
         {
             float boosted = Mathf.Min(flat.magnitude + slideStartBoost, Mathf.Max(slideMaxSpeed, flat.magnitude));
             flat = flat.normalized * boosted;
@@ -886,7 +945,7 @@ public class PlayerMovement : MonoBehaviour
     {
         if (!isSliding) return;
         isSliding = false;
-        lastSlideEndTime = Time.time;
+        lastSlideEndTime = EpisodeClock.Now;
         Vector3 v = rb != null ? rb.linearVelocity : Vector3.zero;
         float speed = new Vector2(v.x, v.z).magnitude;
         RunLog.Event("player.slide").Bool("on", false).Str("reason", reason).Num("speed", speed).Send();
@@ -908,7 +967,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void Jump()
     {
-        lastJumpTime = Time.time;
+        lastJumpTime = EpisodeClock.Now;
         lastGroundedTime = -10f; // no second jump from the grace period
         rb.useGravity = true;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
@@ -929,7 +988,7 @@ public class PlayerMovement : MonoBehaviour
             {
                 currentStamina = 0f;
                 sprintDisabledByStamina = true;
-                staminaDepletedTime = Time.time;
+                staminaDepletedTime = EpisodeClock.Now;
                 isSprinting = false;
                 currentMoveSpeed = moveSpeed;
             }
@@ -938,7 +997,7 @@ public class PlayerMovement : MonoBehaviour
         {
             if (sprintDisabledByStamina)
             {
-                if (Time.time >= staminaDepletedTime + staminaCooldown)
+                if (EpisodeClock.Now >= staminaDepletedTime + staminaCooldown)
                     sprintDisabledByStamina = false;
             }
 

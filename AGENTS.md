@@ -12,7 +12,7 @@ This file is the entry point for any coding agent. Read it first, then follow th
 
 ## Current objectives
 - Build, in about two months from 2026-11-12, a working base: a restructured Stalker, an autonomous player bot, run logging, a reinforcement-learning Stalker brain, and a comparison against the scripted Stalker.
-- **Current phase: stage 4 (mechanics and environment) in progress, plan agreed (Documentation/STAGE4_PLAN.md, D21 to D27). Work one step (4a to 4g) at a time and wait for the owner between steps. Steps 4a to 4g are done (4g play-tested 2026-11-27). Stage 4h (Stalker modes, D34) is play-tested (2026-11-28); the day and night rework (Documentation/DAY_NIGHT_PLAN.md) is at L5 (tuning with the owner); stage 5 starts on the owner's instruction. The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit MainGame.unity while the owner may have it open.**
+- **Current phase: stage 5 (training scene and episode manager) is done (closed by the owner 2026-12-05); stage 6 (player bot) starts on the owner's instruction. Open from stage 4: the owner's play-test of D43 (Investigate and Search on patrol). The owner edits the map and scene; agents implement systems, state exact map requirements, and do not edit the main scene while the owner may have it open.**
 - **Never start training of the enemy AI without the owner's explicit approval** (Documentation/DECISIONS.md, D17). Real training belongs to roadmap stage 7, after the game, Player AI and training environment are complete. Tooling checks with the throwaway smoke-test agent are not enemy AI training.
 
 ## Documentation
@@ -84,6 +84,8 @@ Read when relevant to the task:
 - Stalker code is layered in Assets/Scripts/AI/Stalker (perception, memory, state, brain, actions; see Documentation/CURRENT_ARCHITECTURE.md). Keep each responsibility in its layer, and keep the serialized fields on `StalkerMove`.
 - After any change that should not alter Stalker behaviour, record a trace with `ml/run_stalker_trace.sh` and compare it byte-for-byte with one recorded before the change.
 - Run the EditMode tests in Assets/Tests/Editor after changing Stalker signals, GameManager state handling or the run log.
+- Training environment runs (scripted Stalker against a throwaway player, stage 5d): `ml/run_training_env.sh`; logs go to `ml/runs/training/`. With the Editor open, set `TRAINING_PROJECT` to a synced copy.
+- Gameplay timers use `EpisodeClock.Now`, not `Time.time` (stage 5b). A component that keeps state during a run implements `IEpisodeReset` (Assets/Scripts/Sim) so training episodes can reset in place; after such changes run the `reset` trace scenario (`TRACE_SCENARIO=reset`) and check that its episodes 2 and 3 are identical.
 
 ## Testing and verification
 - After code changes, check for compile errors and obvious missing references.

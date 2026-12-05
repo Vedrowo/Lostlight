@@ -222,7 +222,7 @@ public class StalkerPerception
             }
         }
 
-        if (hearing.TryConsume(Time.time, MaxNoiseAge, out NoiseHearing.Heard heard))
+        if (hearing.TryConsume(EpisodeClock.Now, MaxNoiseAge, out NoiseHearing.Heard heard))
         {
             p.CanHear = true;
             p.HeardPosition = heard.Noise.Position;

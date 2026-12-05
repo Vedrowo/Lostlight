@@ -14,7 +14,7 @@ using UnityEngine;
 //   still carries pulse every few seconds, so it keeps finding them. It still only hears noises; it is never told
 //   where the player is.
 // Setup: Lostlight > Ritual > Set Up Ritual Site (on the circle) and Make Ritual Candles From Selection.
-public class RitualSite : Interactable
+public class RitualSite : Interactable, IEpisodeReset
 {
     public static RitualSite Current { get; private set; }
 
@@ -103,7 +103,7 @@ public class RitualSite : Interactable
     {
         if (promptUI != null) promptUI.SetActive(false);
         EnsureArea();
-        ChooseCandles();
+        ChooseCandles(ResolveSeed(fixedSeed, System.Environment.TickCount & int.MaxValue));
         RitualHud.Ensure(this);
     }
 
@@ -161,12 +161,12 @@ public class RitualSite : Interactable
 
     // ---------- Run setup ----------
 
-    void ChooseCandles()
+    void ChooseCandles(int seed)
     {
         var all = new List<RitualCandle>(FindObjectsByType<RitualCandle>(FindObjectsInactive.Include, FindObjectsSortMode.None));
         all.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
 
-        Seed = ResolveSeed(fixedSeed);
+        Seed = seed;
         int count = Mathf.Min(activeCandleCount, all.Count);
         if (all.Count < SlotCount)
             Debug.LogWarning($"[Ritual] Only {all.Count} candle(s) in the scene for {SlotCount} slots; the ritual cannot be completed.");
@@ -191,13 +191,14 @@ public class RitualSite : Interactable
         Debug.Log($"[Ritual] Seed {Seed}: candles {string.Join(", ", ids)} are in this run.");
     }
 
-    static int ResolveSeed(int fixedSeed)
+    // -ritualSeed wins, then the Inspector's fixed seed, then `otherwise` (a new run: the clock; an episode: its seed).
+    static int ResolveSeed(int fixedSeed, int otherwise)
     {
         var args = System.Environment.GetCommandLineArgs();
         int i = System.Array.IndexOf(args, "-ritualSeed");
         if (i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int fromArgs)) return fromArgs;
         if (fixedSeed >= 0) return fixedSeed;
-        return System.Environment.TickCount & int.MaxValue;
+        return otherwise;
     }
 
     // Which of `total` candidates are used: `count` distinct indices, the same for the same seed.
@@ -267,7 +268,7 @@ public class RitualSite : Interactable
     void StartEndgame()
     {
         Endgame = true;
-        nextPulseTime = Time.time + endgamePulseInterval;
+        nextPulseTime = EpisodeClock.Now + endgamePulseInterval;
         RunLog.Event("ritual.endgame").Int("carried", carried.Count).Int("placed", placed.Count).Send();
         Debug.Log("[Ritual] Final candle taken: the Stalker hunts until the exorcism.");
         var stalker = FindAnyObjectByType<StalkerMove>();
@@ -276,8 +277,8 @@ public class RitualSite : Interactable
 
     void Update()
     {
-        if (!Endgame || Started || Time.time < nextPulseTime) return;
-        nextPulseTime = Time.time + endgamePulseInterval;
+        if (!Endgame || Started || EpisodeClock.Now < nextPulseTime) return;
+        nextPulseTime = EpisodeClock.Now + endgamePulseInterval;
         if (!PlayerCanAct()) return;
         if (player == null) player = FindAnyObjectByType<PlayerMovement>();
         if (player != null) Ping(player.transform.position, endgamePulseRadius, endgamePulseOffset, "candle_pulse");
@@ -362,5 +363,52 @@ public class RitualSite : Interactable
             Gizmos.color = new Color(0.6f, 0.8f, 1f);
             Gizmos.DrawWireSphere(stalkerPoint.position, 0.6f);
         }
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Ritual;
+
+    struct CandleStart
+    {
+        public RitualCandle Candle;
+        public Transform Parent;
+        public Vector3 LocalPosition;
+        public Quaternion LocalRotation;
+    }
+    readonly List<CandleStart> candleStarts = new List<CandleStart>();
+
+    public void CaptureEpisodeStart()
+    {
+        candleStarts.Clear();
+        foreach (var c in FindObjectsByType<RitualCandle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            Transform tf = c.transform;
+            candleStarts.Add(new CandleStart { Candle = c, Parent = tf.parent, LocalPosition = tf.localPosition, LocalRotation = tf.localRotation });
+        }
+    }
+
+    // No candles found, placed or lit; the candles back where the owner put them; a new choice of candles
+    // from the episode's seed (unless -ritualSeed or the fixed seed say otherwise).
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();   // a ceremony in progress
+        carried.Clear();
+        placed.Clear();
+        active.Clear();
+        Started = Lit = Complete = Endgame = false;
+        pingRng = null;
+        nextPulseTime = 0f;
+
+        foreach (var s in candleStarts)
+        {
+            if (s.Candle == null) continue;
+            s.Candle.ResetCandle();
+            Transform tf = s.Candle.transform;
+            tf.SetParent(s.Parent, false);
+            tf.localPosition = s.LocalPosition;
+            tf.localRotation = s.LocalRotation;
+        }
+        ChooseCandles(ResolveSeed(fixedSeed, episode.Seed & int.MaxValue));
     }
 }

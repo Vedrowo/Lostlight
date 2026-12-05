@@ -65,16 +65,16 @@ Stage 0 tested the **tools only**. It says nothing about whether the game is rea
 ### Limits of the speed measurement
 
 - The scene was **idle**: no input, Stalker dormant, no ML-Agents agent or trainer connection. Real training adds AI logic, raycasts, a moving player and communication overhead.
-- The upper limit was not found; 100x was reached with headroom. Achievable training speed must be re-measured in stage 5 with the training scene.
+- The upper limit was not found; 100x was reached with headroom. Re-measured in stage 5e (2026-12-04) with the real map, the Stalker and a moving player: see [STAGE5_PLAN.md](STAGE5_PLAN.md) section 7 (time scale up to 50x kept up, 100x reached 93x; with the repeatable frame step about 36x for one instance and 208x in total for 16 instances).
 - Headless only (`-nographics`); rendered speed was not measured.
-- Scaling to many parallel instances was not measured (only 2 instances of the trivial smoke scene).
+- Scaling to many parallel instances: measured in stage 5e with the training scene (16 instances, see above).
 
 ### Not tested
 
 - Running a trained model inside the game through `com.unity.ai.inference`.
 - Training inside the Editor (only standalone builds were used).
 - The real Stalker as an agent, its observations, actions, rewards, or episode resets in `MainGame`.
-- Behaviour of `SunlightControl` and `PlayerMapMarker` per-frame console logging during long runs (both log constantly and may slow training).
+- Per-frame console logging during long runs: resolved 2026-11-29 (`SunlightControl` logs only with `debugLog`; `PlayerMapMarker` is switched off).
 
 ## Reward (first draft, PROPOSED)
 
@@ -116,7 +116,7 @@ Stage 0 tested the **tools only**. It says nothing about whether the game is rea
 
 | Risk | Mitigation |
 |---|---|
-| Training speed is unknown; a physics-driven player on terrain may limit speed-up | Measure in the tooling test before committing to episode lengths |
+| Training speed with the trainer connected is unknown | Without a trainer it is measured (stage 5e: about 208x game time per real second with 16 instances); measure again in stage 7 with ML-Agents connected |
 | Long episodes with rare rewards learn slowly | Short scenarios first; intermediate rewards |
 | The policy fits the bot, not people | Persona variety, held-out persona, human check |
 | The policy camps the objective or the exit | Randomised objectives; inspect logged behaviour |

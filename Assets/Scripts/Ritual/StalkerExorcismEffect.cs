@@ -15,6 +15,14 @@ public class StalkerExorcismEffect : MonoBehaviour
 
     public bool Finished { get; private set; }
 
+    GameObject lightGo;
+
+    // An episode reset (stage 5b) can remove the effect halfway; the light goes with it.
+    void OnDestroy()
+    {
+        if (lightGo != null) Destroy(lightGo);
+    }
+
     public IEnumerator Play(Vector3 circleCentre, float holdTime, float fadeTime)
     {
         // The agent would pull the body back onto the NavMesh; from here on the effect moves it.
@@ -31,7 +39,7 @@ public class StalkerExorcismEffect : MonoBehaviour
             if (toPlayer.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(toPlayer);
         }
 
-        var lightGo = new GameObject("ExorcismLight");
+        lightGo = new GameObject("ExorcismLight");
         lightGo.transform.position = circleCentre + Vector3.up * 3f;
         var glow = lightGo.AddComponent<Light>();
         glow.type = LightType.Point;

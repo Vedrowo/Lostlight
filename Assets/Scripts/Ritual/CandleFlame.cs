@@ -32,10 +32,19 @@ public class CandleFlame : MonoBehaviour
     {
         if (IsLit) return;
         IsLit = true;
-        litTime = Time.time;
+        litTime = EpisodeClock.Now;
         noiseSeed = Random.Range(0f, 100f);
         Build(material);
         if (flame != null) flame.Play();
+    }
+
+    // Episode reset (stage 5b): removes the flame and its light.
+    public void Extinguish()
+    {
+        IsLit = false;
+        if (glow != null) Destroy(glow.gameObject);   // the "Flame" object, with the particles under it
+        glow = null;
+        flame = null;
     }
 
     void Build(Material material)
@@ -161,8 +170,8 @@ public class CandleFlame : MonoBehaviour
     void Update()
     {
         if (!IsLit || glow == null) return;
-        float ramp = igniteTime > 0f ? Mathf.Clamp01((Time.time - litTime) / igniteTime) : 1f;
-        float n = Mathf.PerlinNoise(noiseSeed, Time.time * flickerSpeed) * 2f - 1f;
+        float ramp = igniteTime > 0f ? Mathf.Clamp01((EpisodeClock.Now - litTime) / igniteTime) : 1f;
+        float n = Mathf.PerlinNoise(noiseSeed, EpisodeClock.Now * flickerSpeed) * 2f - 1f;
         glow.intensity = lightIntensity * ramp * (1f + n * flicker);
     }
 }

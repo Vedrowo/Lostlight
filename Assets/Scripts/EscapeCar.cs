@@ -4,7 +4,7 @@ using TMPro;
 
 // The truck: the escape. Interaction range, view angle and prompt come from Interactable (same
 // serialized fields as before stage 4); PlayerInteractor decides when it is used.
-public class EscapeCar : Interactable
+public class EscapeCar : Interactable, IEpisodeReset
 {
     [Header("Escape Screen")]
     public CanvasGroup escapeCanvasGroup;
@@ -77,6 +77,15 @@ public class EscapeCar : Interactable
         RunLog.Event("player.escaped").Vec("p_pos", playerBody != null ? playerBody.position : transform.position).Send();
         RunLog.SetOutcome("escaped");
 
+        // Training mode (stage 5, D45): the episode ends; no credits and no quit.
+        if (TrainingMode.IsOn)
+        {
+            if (promptUI != null) promptUI.SetActive(false);
+            if (GameManager.Instance != null) GameManager.Instance.SetState(GameState.Escaped);
+            TrainingMode.ReportEnd("escaped");
+            return;
+        }
+
         if (promptUI != null) promptUI.SetActive(false);
 
         var pm = FindObjectOfType<PlayerMovement>();
@@ -133,5 +142,23 @@ public class EscapeCar : Interactable
         }
 
         cg.alpha = to;
+    }
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Interaction;
+    public void CaptureEpisodeStart() { }
+
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        StopAllCoroutines();
+        escaped = false;
+        if (promptUI != null) promptUI.SetActive(false);
+        if (escapeCanvasGroup != null)
+        {
+            escapeCanvasGroup.alpha = 0f;
+            escapeCanvasGroup.gameObject.SetActive(false);
+        }
+        if (creditsCanvasGroup != null) creditsCanvasGroup.alpha = 0f;
     }
 }

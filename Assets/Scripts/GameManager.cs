@@ -14,7 +14,7 @@ public enum GameState
     StalkerExorcised   // stage 4f (D32): the ritual removed the Stalker; the truck is unlocked
 }
 
-public class GameManager : MonoBehaviour
+public class GameManager : MonoBehaviour, IEpisodeReset
 {
     public bool hasBeenCaught = false;
     public static GameManager Instance;
@@ -177,4 +177,36 @@ public class GameManager : MonoBehaviour
     }
 
     public GameState GetState() => currentState;
+
+    // ---------- Episode reset (stage 5b, D45) ----------
+
+    public int ResetOrder => EpisodeResetOrder.Game;
+    GameState startState;
+    bool startCaught;
+
+    public void CaptureEpisodeStart()
+    {
+        startState = currentState;
+        startCaught = hasBeenCaught;
+    }
+
+    // The state, caught flag and clock as Start leaves them. Set directly, as on load (no state change is logged).
+    public void ResetForEpisode(EpisodeInfo episode)
+    {
+        if (Instance != this) return;
+        GameState before = currentState;
+        currentState = startState;
+        hasBeenCaught = startCaught;
+        stalkerPreviousState = default;
+        timeCapped = false;
+
+        if (sunlight == null) sunlight = FindObjectOfType<SunlightControl>();
+        if (sunlight != null)
+        {
+            sunlight.SetTimeOfDay(explorationStartTime);
+            sunlight.autoCycle = true;
+        }
+        if (before != currentState && AudioManager.Instance != null)
+            AudioManager.Instance.UpdateAmbience(currentState);
+    }
 }

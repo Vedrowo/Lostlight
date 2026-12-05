@@ -105,7 +105,7 @@ public class StalkerState
             .Vec("s_pos", owner.transform.position)
             .Send();
         owner.activated = true;
-        ActivationTime = Time.time;
+        ActivationTime = EpisodeClock.Now;
         actions.OnStartActive();
     }
 
@@ -119,7 +119,7 @@ public class StalkerState
         IsStalking = true;
         IsChasing = false;
         IsSearching = false;
-        StalkStartTime = Time.time;
+        StalkStartTime = EpisodeClock.Now;
         StalkPatience = Random.Range(owner.stalkPatienceMin, owner.stalkPatienceMax);
     }
 
@@ -170,7 +170,7 @@ public class StalkerState
             RunLog.Event("stalker.reacquired")
                 .Str("sense", percept.CanSee && percept.CanHear ? "both" : percept.CanSee ? "sight" : "hearing")
                 .Num("dist", percept.Distance)
-                .Num("searched_for", Time.time - SearchStartTime)
+                .Num("searched_for", EpisodeClock.Now - SearchStartTime)
                 .Send();
         }
         IsChasing = true;
@@ -192,7 +192,7 @@ public class StalkerState
         memory.CurrentTarget = null;
         IsSearching = true;
         actions.ResetSearchTimer();
-        SearchStartTime = Time.time;
+        SearchStartTime = EpisodeClock.Now;
     }
 
     public void EndSearch()
@@ -298,7 +298,7 @@ public class StalkerState
         {
             LitByFlashlight = false;
             StunProgress = 0f;
-            if (Time.time >= stunEndTime)
+            if (EpisodeClock.Now >= stunEndTime)
                 RecoverFromStun();
             return;
         }
@@ -338,7 +338,7 @@ public class StalkerState
             .Send();
 
         IsStunned = true;
-        stunEndTime = Time.time + owner.stunDuration;
+        stunEndTime = EpisodeClock.Now + owner.stunDuration;
         SetAction(Mode, StalkerActionKind.None);
 
         // Stops the attack and the activation prompt coroutines (existing behaviour).
@@ -367,11 +367,11 @@ public class StalkerState
 
         actions.ResumeMovement();
 
-        LastAttackTime = Time.time + 1.5f;
+        LastAttackTime = EpisodeClock.Now + 1.5f;
 
         // D34: after a stun it stalks the player (who just lit it up nearby) instead of patrolling.
         // It counts as a fresh sighting at the last known position, so Passive does not give up at once.
-        memory.LastSeenTime = Time.time;
+        memory.LastSeenTime = EpisodeClock.Now;
         IsStalking = false;
         EnterStalk("stun");
 

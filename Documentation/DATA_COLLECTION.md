@@ -34,7 +34,7 @@ Fields on every line:
 |---|---|
 | `run` | Run id: `yyyyMMdd-HHmmss-xxxxxx` |
 | `seq` | Line number in the run, from 0 |
-| `t` | Game seconds since run start (scaled time; stops while paused) |
+| `t` | Game seconds since run start (scaled time; stops while paused). Since stage 5d read from `EpisodeClock.Now`, which is `Time.time` in the game and the episode clock in training runs, so training runs with a frame step give the same `t` every time |
 | `rt` | Real seconds since run start |
 | `frame` | Unity frame count |
 | `type` | Event type, below |
@@ -46,7 +46,7 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 
 | Type | Source | Fields |
 |---|---|---|
-| `run.start` | `RunLog` | `schema`, `scene`, `app_version`, `unity`, `platform`, `editor`, `started_at`, `time_scale`, `fixed_dt`, `sample_interval`, `seed` (always null for now), `player_type` (`Kind` of the active input source: `human`, `bot:...`, or `none`) |
+| `run.start` | `RunLog` | `schema`, `scene`, `app_version`, `unity`, `platform`, `editor`, `started_at`, `time_scale`, `fixed_dt`, `sample_interval`, `seed` (null in the game, which does not seed `Random`; the episode's seed in training runs, stage 5b), `episode` (training runs only), `preset` (training runs with a start preset other than `scene`, stage 5c), `player_type` (`Kind` of the active input source: `human`, `bot:...`, or `none`) |
 | `run.end` | `RunLog` | `reason`, `outcome`, `duration`, `duration_real`, `lines` |
 | `sample` | `RunLogSampler` | `p_pos`, `p_speed`, `p_crouch`, `p_sprint`, `p_stamina`, `p_noise` (speed-based value from before stage 4c; not what the Stalker hears), `p_yaw`, `p_health`, `p_light`, `p_battery` (since stage 4b), `s_pos`, `s_yaw`, `s_mode`, `dist`, `time_of_day`, `p_zone`, `s_zone` (zone ids, only when zones exist, since 4d), `p_hidden` (only when hiding spots exist, since 4e); `p_candles` (carried) and `r_placed` (on the circle) when the scene has a ritual site (stage 4f); `s_behaviour` (mode: `neutral`, `passive`, `active`) and `s_move` (current move) since D34; `p_pitch` (where the flashlight points up or down, degrees, positive is down), `s_lit` (the beam is on the Stalker) and `s_stun` (stun build-up, 0 to 1) since D38 |
 | `game.state` | `GameManager.SetState` | `from`, `to` (logged on every call, also when unchanged) |
@@ -87,6 +87,9 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.evade_end` | `ScriptedStalkerBrain` | `reason`: `reached` (the flank point), `timeout` (`evadeMaxTime`) or `attack`; back to the plain chase |
 | `stalker.stalk_noise` | `ScriptedStalkerBrain` | `dist`; the deliberate noise (noise kind `stalker_snap`) |
 | `stalker.move` | `StalkerState.SetAction` | `mode`, `from`, `to` (move names such as `patrol`, `chase`, `check_spot`, `search_last_known`, `none`); move change (D34) |
+| `stalker.investigate` | `ScriptedStalkerBrain` | `kind` (the noise), `dist`, `to`, `update` (true when a newer noise moved the target more than 5 m); on patrol it walks to a far noise it only heard (D43, 2026-11-29) |
+| `stalker.investigate_end` | `ScriptedStalkerBrain` | `reason`: `arrived` or `timeout` (`investigateMaxTime`); it then searches there |
+| `stalker.neutral_search` / `stalker.neutral_search_end` | `ScriptedStalkerBrain` | start: `from` (`investigated` or `stalk_lost`), `centre`; the search on patrol (D43), `neutralSearchDuration` long |
 | `stalker.patrol_zone` | `ScriptedStalkerBrain.Patrol` | `zone`, `from`, `age` (seconds since last checked, -1 if never); a new patrol visit (stage 4g) |
 | `stalker.zone_checked` | `ScriptedStalkerBrain` | `zone`, `how` (`patrol`, `search`, `empty`) |
 | `player.slide` | `PlayerMovement` | `on`, `speed`; `p_pos` at the start, `reason` (`released`, `slow`, `jump`, `airborne`) at the end |
@@ -101,6 +104,11 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `debug.stalker_camera` | `StalkerDebugCamera` | `on`; the Stalker camera was switched on or off (backquote key; Editor and development builds only) |
 | `debug.damage_key` | `PlayerHealth` | none; the K debug key was pressed (Editor and development builds only). Filter these runs out of analysis. |
 | `player.died` | `PlayerHealth.Die` | `p_pos` |
+| `training.mode_on` | `TrainingMode.Enable` | none; the run is in training mode (stage 5a, D45) |
+| `training.capture_instant` | `CaptureSequence` | `p_pos` (the wake position); training mode applied the capture in one frame |
+| `training.end_signal` | `TrainingMode.ReportEnd` | `reason` (`died`, `escaped`); the end of an episode, raised for the episode manager |
+| `episode.start` | `EpisodeManager` | `episode`, `seed`, `resettables` (number of reset components), `preset`; with a preset that places the characters also `player_zone`, `player_x`, `player_z`, `stalker_zone`, `stalker_x`, `stalker_z` (start positions, metres); stage 5b, start fields stage 5c |
+| `episode.end` | `EpisodeManager` | `episode`, `seed`, `end_reason` (`stalker_win`, `player_win`, `timeout`, or the reason passed to `EndEpisode`), `duration` (game seconds); the run log is then closed with `end_reason` as its reason |
 | `player.escaped` | `EscapeCar.TriggerEscape` | `p_pos` |
 | `interact` | `PlayerInteractor` | `kind` (`journal`, `truck`, ...), `object`, `pos`; any interaction, logged before its own event |
 | `interact.journal` | `Book` | `open`, `first_close` |
@@ -115,13 +123,13 @@ These fit the existing format without redesign:
 |---|---|
 | Brain decisions (`stalker.decision` with chosen action, target zone, available actions) | Stage 7, when the decision interface is designed. Not added in stage 2: the scripted brain has no discrete decisions to log beyond the existing transitions. |
 | Zones in samples and events; hiding spots; ritual items; noise events | Stage 4 |
-| `seed` filled in, episode boundaries from the episode manager, bot persona names in `player_type` | Stages 5 and 6 |
+| `seed` and episode boundaries: done in training runs (stage 5b). Start presets (`preset`): done (stage 5c). Bot persona names in `player_type`: stage 6 (stage 5 uses `idle` and `wander`) | Stages 5 and 6 |
 | Player input in samples (move, look, buttons), for imitation or analysis of player behaviour | When needed; the input frame is available from `PlayerInputRouter.Current` |
 | Analysis scripts in `ml/` that read `.jsonl` into tables | Stage 8 or earlier as needed |
 | Schema version bump when a field changes meaning | Any stage |
 
 ## Limits
 
-- The random seed is not controlled, so runs cannot yet be reproduced.
+- In the game the random seed is not controlled, so game runs cannot be reproduced. Training episodes are seeded (stage 5b); they repeat exactly from a reset, and match a fresh load up to physics rounding (see CURRENT_ARCHITECTURE.md, reset check).
 - The git commit is not recorded; `app_version` is the Unity Player Settings version (`0.1.0`).
 - Logs are written on any machine that runs a build, including testers'. They contain gameplay data only, no personal data.

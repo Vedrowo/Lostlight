@@ -44,11 +44,23 @@ public static class SimToolsMenu
     [MenuItem("Lostlight/ML/Build MainGame Development Player")]
     public static void BuildMainGameDevPlayer() => BuildPlayer("Assets/Scenes/MainGame 1.unity", "ml/builds/MainGameDev/MainGameDev.exe", BuildOptions.Development);
 
-    static void BuildPlayer(string scenePath, string outputPath, BuildOptions options = BuildOptions.None)
+    // Stage 5d: the training player: the training scene first, then the map it loads.
+    // Command line: -executeMethod SimToolsMenu.BuildTrainingPlayer (ml/run_training_env.sh does this).
+    [MenuItem("Lostlight/Training/Build Training Player")]
+    public static void BuildTrainingPlayer()
+    {
+        TrainingMenu.CreateTrainingScene();
+        BuildPlayer(new[] { TrainingMenu.TrainingScenePath, "Assets/Scenes/MainGame 1.unity" }, "ml/builds/Training/Training.exe");
+    }
+
+    static void BuildPlayer(string scenePath, string outputPath, BuildOptions options = BuildOptions.None) =>
+        BuildPlayer(new[] { scenePath }, outputPath, options);
+
+    static void BuildPlayer(string[] scenePaths, string outputPath, BuildOptions options = BuildOptions.None)
     {
         // The scene list is passed explicitly, so the project's Build Settings are not changed.
         var report = BuildPipeline.BuildPlayer(
-            new[] { scenePath }, outputPath, BuildTarget.StandaloneWindows64, options);
+            scenePaths, outputPath, BuildTarget.StandaloneWindows64, options);
         Debug.Log($"[SimToolsMenu] Build {outputPath}: {report.summary.result}, {report.summary.totalErrors} errors");
         if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorApplication.Exit(1);
