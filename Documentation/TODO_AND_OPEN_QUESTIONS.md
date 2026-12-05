@@ -4,6 +4,7 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 ## Waiting on the owner
 
+0. **Candle lamps (D47, 2026-12-05):** the owner hangs lamps in the trees near the candle spots, lit only near the candles in the run. Add `GuideLamp` to each lamp object (it links the nearest candle by itself; check the yellow gizmo line points at the right candle). In Play mode the lamps near candles that are not in the run stay dark, and a lamp goes out when its candle is picked up. Tell the agent when the lamps are in the scene.
 0. **Zones were switched off in `MainGame 1` (found 2026-12-04):** the parent object `Zones` had been inactive since it was added (commit a528745), so no zone existed at runtime and the Stalker's zone patrol (D27) fell back to its patrol points. DONE: switched on by the owner 2026-12-04. VERIFIED the same day in a build of the owner's scene: the samples carry `p_zone` and the Stalker patrols by zone (`camp_tunnel`, `central_woods`, ...). The Stalker's patrol in the game changes with this, so trace baselines recorded before it no longer apply.
 0. **Stalker size (D38):** done by the owner 2026-11-27 (scale 0.65, `Stalker` agent type resized, re-baked). Play-tested by the owner 2026-11-28 and working: blinding it up close (D38 amendments), the footsteps (D35), the candle pings and endgame hunt (D39), creeping and its sounds, passing-spot checks, the hit pause and the flashlight beam (D40). Follow-up from that play-test: it could be blinded from behind, so since 2026-11-28 it must face the light (D38).
 
@@ -46,7 +47,7 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 ## AI and thesis questions
 
 - Should the shipped game use the RL Stalker, or is comparison in a test environment enough? Owner unsure. Recommendation: the swappable brain makes either possible at no extra cost.
-- Should the bot play the full game or short scenarios? Owner unsure. Recommendation: short scenarios with objectives.
+- Should the bot play the full game or short scenarios? DECIDED (D47, 2026-12-05): the full game; scenario presets in stage 7 if needed.
 - Has the supervisor accepted the planned method and evaluation as sufficient for the thesis?
 - Which passive-mode actions from the notes (make noise, scare, trick) belong in the base, if any?
 - Reinforcement-learning algorithm and settings.

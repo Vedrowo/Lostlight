@@ -1,6 +1,6 @@
 # Player AI Design (the bot)
 
-Status: a rule-based bot driving the real player controller through the input source is **DECIDED** (D3, D11). Personas and other details are **PROPOSED**. Nothing here exists in the code yet.
+Status: a rule-based bot driving the real player controller through the input source is **DECIDED** (D3, D11). The personas (Runner, Sneaker, Hider, Fighter, and Balanced held out) and the full-game episodes are **DECIDED** (D47); other details are **PROPOSED**. Nothing here exists in the code yet. The build plan is [STAGE6_PLAN.md](STAGE6_PLAN.md).
 
 ## Purpose (DECIDED)
 
@@ -46,5 +46,5 @@ One persona is held back from training and used only for evaluation.
 
 ## Open points
 
-- Whether the bot plays the full game or short scenarios. Recommendation: short scenarios of 2 to 4 minutes with objectives, skipping the intro. The owner was unsure.
+- Whether the bot plays the full game or short scenarios. First recommendation (2026-11-12): short scenarios of 2 to 4 minutes; the owner was unsure. Since D45 training episodes follow the full rules, so [STAGE6_PLAN.md](STAGE6_PLAN.md) Q1 recommended the full game, with scenario presets in stage 7 if needed. DECIDED (D47, 2026-12-05): the full game.
 - Whether mechanics the bot cannot experience (fear, sanity, hallucinations) need mechanical consequences. Currently proposed to defer those mechanics.

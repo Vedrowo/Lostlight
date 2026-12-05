@@ -68,7 +68,7 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.saw_hide` | `ScriptedStalkerBrain.UpdateTarget` | `spot`, `dist`; the Stalker watched the player hide |
 | `stalker.spot_checked` | `ScriptedStalkerBrain` | `spot`, `found`; a suspected hiding spot was checked. Since 2026-11-27 also `reached` when not found (false: a passing-spot check that ran out of time) |
 | `stalker.passing_spot` | `ScriptedStalkerBrain` | `spot`, `dist`; on patrol or searching it passed this spot and goes to look (owner's to-do, 2026-11-27) |
-| `ritual.setup` | `RitualSite` | `seed`, `candidates`, `slots`, `active` (comma-separated candle ids), `site_pos` (stage 4f) |
+| `ritual.setup` | `RitualSite` | `seed`, `candidates`, `slots`, `active` (comma-separated candle ids), `site_pos` (stage 4f). In a training episode it is logged right after `episode.start` (since 2026-12-05; before that it was lost, because the resets run before the episode's run log opens) |
 | `ritual.candle_picked` | `RitualSite.PickUp` | `id`, `carried`, `found`, `p_pos` |
 | `ritual.candle_placed` | `RitualSite.Interact` | `id`, `slot`, `placed` |
 | `ritual.endgame` | `RitualSite` | `carried`, `placed`; the final candle was picked up (D39). Pickup and pulse noises are `noise` events of kind `candle_ping` and `candle_pulse` |
@@ -109,6 +109,8 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `training.end_signal` | `TrainingMode.ReportEnd` | `reason` (`died`, `escaped`); the end of an episode, raised for the episode manager |
 | `episode.start` | `EpisodeManager` | `episode`, `seed`, `resettables` (number of reset components), `preset`; with a preset that places the characters also `player_zone`, `player_x`, `player_z`, `stalker_zone`, `stalker_x`, `stalker_z` (start positions, metres); stage 5b, start fields stage 5c |
 | `episode.end` | `EpisodeManager` | `episode`, `seed`, `end_reason` (`stalker_win`, `player_win`, `timeout`, or the reason passed to `EndEpisode`), `duration` (game seconds); the run log is then closed with `end_reason` as its reason |
+| `bot.percept` | `PlayerBot` | `what`: `stalker_seen` / `stalker_lost` with `dist` (to where it was last seen), `sun` (sun elevation, degrees), `light` (flashlight on); or `stalker_heard` with `kind` (noise kind) and `dist`, at most one a second. What the player bot perceived (stage 6a); only with `-botSenses` or the Show Bot Senses menu |
+| `bot.spot` | `PlayerBot` | `spot` (candle id of the spot), `state` (`unknown`, `hinted`, `candleseen`, `empty`), `dist`; the bot's belief about a candle spot changed (stage 6a) |
 | `player.escaped` | `EscapeCar.TriggerEscape` | `p_pos` |
 | `interact` | `PlayerInteractor` | `kind` (`journal`, `truck`, ...), `object`, `pos`; any interaction, logged before its own event |
 | `interact.journal` | `Book` | `open`, `first_close` |

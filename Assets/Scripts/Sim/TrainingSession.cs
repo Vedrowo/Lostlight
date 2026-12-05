@@ -7,7 +7,8 @@ using UnityEngine;
 //     options -seed <n> (default 1), -episodes <n> (default 0: until stopped), -player idle|wander|human
 //     (default wander), -preset game|scene (default game), -timeScale <x> (default 1), -episodeSeconds <s>
 //     (time limit, default the EpisodeManager's 600), -frameStep <s> (every frame advances exactly this much game
-//     time, as fast as the computer can: repeatable runs; default 0, real time);
+//     time, as fast as the computer can: repeatable runs; default 0, real time), -botSenses (stage 6a: the player
+//     bot's senses watch along, observe only, and log what they perceive);
 //   - in the Editor: Lostlight > Training > Play Episodes (the menu sets the options, then enters Play mode);
 //   - the training scene (step 5d, TrainingArena): it loads the map and calls Begin itself, with its own settings
 //     and the command-line options on top.
@@ -22,6 +23,7 @@ public static class TrainingSession
         public float TimeScale;
         public float EpisodeSeconds;   // 0: the EpisodeManager's default
         public float FrameStep;        // 0: real time
+        public bool BotSenses;         // stage 6a: add the player bot's senses (observe only) to the player
     }
 
     public static Options Defaults() =>
@@ -98,6 +100,7 @@ public static class TrainingSession
                 case "-frameStep": float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out options.FrameStep); break;
             }
         }
+        if (System.Array.IndexOf(args, "-botSenses") >= 0) options.BotSenses = true;   // a flag without a value
     }
 
     // Starts episodes in the loaded map (its Awake and OnEnable have run, its Start methods not yet).
@@ -131,6 +134,7 @@ public static class TrainingSession
                 break;
         }
         if (router != null && source != null) router.SetSource(source);
+        if (options.BotSenses && player.GetComponent<PlayerBot>() == null) player.gameObject.AddComponent<PlayerBot>();
 
         Current = options;
         IsRunning = true;

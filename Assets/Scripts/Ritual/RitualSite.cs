@@ -91,12 +91,14 @@ public class RitualSite : Interactable, IEpisodeReset
     {
         base.OnEnable();
         Current = this;
+        EpisodeManager.EpisodeStarted += OnEpisodeStarted;
     }
 
     protected override void OnDisable()
     {
         base.OnDisable();
         if (Current == this) Current = null;
+        EpisodeManager.EpisodeStarted -= OnEpisodeStarted;
     }
 
     void Start()
@@ -161,7 +163,8 @@ public class RitualSite : Interactable, IEpisodeReset
 
     // ---------- Run setup ----------
 
-    void ChooseCandles(int seed)
+    // `inEpisodeReset`: the episode's run log opens after the resets (EpisodeManager), so the setup is logged then.
+    void ChooseCandles(int seed, bool inEpisodeReset = false)
     {
         var all = new List<RitualCandle>(FindObjectsByType<RitualCandle>(FindObjectsInactive.Include, FindObjectsSortMode.None));
         all.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
@@ -181,14 +184,32 @@ public class RitualSite : Interactable, IEpisodeReset
             if (on) { active.Add(all[i]); ids.Add(all[i].Id); }
         }
 
+        setupCandidates = all.Count;
+        setupActive = string.Join(",", ids);
+        setupLogPending = inEpisodeReset;
+        if (!setupLogPending) LogSetup();
+        Debug.Log($"[Ritual] Seed {Seed}: candles {string.Join(", ", ids)} are in this run.");
+    }
+
+    int setupCandidates;
+    string setupActive = "";
+    bool setupLogPending;
+
+    void LogSetup()
+    {
+        setupLogPending = false;
         RunLog.Event("ritual.setup")
             .Int("seed", Seed)
-            .Int("candidates", all.Count)
+            .Int("candidates", setupCandidates)
             .Int("slots", SlotCount)
-            .Str("active", string.Join(",", ids))
+            .Str("active", setupActive)
             .Vec("site_pos", transform.position)
             .Send();
-        Debug.Log($"[Ritual] Seed {Seed}: candles {string.Join(", ", ids)} are in this run.");
+    }
+
+    void OnEpisodeStarted(EpisodeInfo episode)
+    {
+        if (setupLogPending) LogSetup();
     }
 
     // -ritualSeed wins, then the Inspector's fixed seed, then `otherwise` (a new run: the clock; an episode: its seed).
@@ -409,6 +430,6 @@ public class RitualSite : Interactable, IEpisodeReset
             tf.localPosition = s.LocalPosition;
             tf.localRotation = s.LocalRotation;
         }
-        ChooseCandles(ResolveSeed(fixedSeed, episode.Seed & int.MaxValue));
+        ChooseCandles(ResolveSeed(fixedSeed, episode.Seed & int.MaxValue), inEpisodeReset: true);
     }
 }

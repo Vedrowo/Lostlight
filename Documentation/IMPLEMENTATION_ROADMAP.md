@@ -122,12 +122,13 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 
 ## Stage 6: Player bot
 
+- **Plan**: [STAGE6_PLAN.md](STAGE6_PLAN.md) (D47, 2026-12-05: accepted with the recommended answers).
 - **Work**: bot senses, memory, rule-based decisions, navigation to input, and the personas.
 - **Files**: new files under `Assets/Scripts/AI/PlayerBot/`.
 - **Depends on**: 3, 4, 5.
 - **Result**: the bot completes and fails runs against the scripted Stalker in a believable way.
 - **Verify**: watch runs of each persona; logs show measurably different behaviour per persona; win rate is neither near 0% nor near 100%.
-- **Status**: Not started.
+- **Status**: In progress. Planned 2026-12-05 (D47); step 6a (senses, memory, overlay) done and verified headless on a copy 2026-12-05 (STAGE6_PLAN.md section 7), waiting for the owner's check in the Editor.
 
 ## Stage 7: RL brain and first real enemy AI training
 
