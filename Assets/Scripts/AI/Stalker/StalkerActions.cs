@@ -122,7 +122,68 @@ public class StalkerActions
         else if (NavMesh.SamplePosition(target.position, out hit, 2f, filter))
             navDestination = hit.position;
 
-        agent.SetDestination(navDestination);
+        // Close up the destination follows the player every frame, as before. Farther away a new path is asked for
+        // only when the old one is done and the destination has moved: a long path takes the NavMesh more than a
+        // frame, and asking again every frame threw each one away unfinished, so the Stalker stood jittering
+        // (owner's run 2026-12-09: three minutes on one spot in an endgame chase from 270 m).
+        float tolerance = dist <= owner.closePursuitRange ? 0f : Mathf.Max(1f, dist * repathShare);
+        RequestPath(navDestination, tolerance);
+    }
+
+    // Share of the distance the destination may move before a new path is asked for (see ChaseStep).
+    const float repathShare = 0.05f;
+
+    // Gives the agent a path to `destination` unless it already has one to within `tolerance` of it (2026-12-09,
+    // as in ChaseStep). The path is worked out at once (NavMesh.CalculatePath) instead of by the agent: the
+    // agent's own requests stayed pending for 5 s and more on long paths (35 `stalker.stuck` in 10 headless
+    // episodes, all pending), and it stood still meanwhile.
+    void RequestPath(Vector3 destination, float tolerance)
+    {
+        destination = OnStalkerMesh(destination);
+        // Compared with the destination asked for, not agent.destination: when the agent had to work the path out
+        // itself (an unreachable destination), its destination is the nearest reachable point, so the comparison
+        // always failed and the path was thrown away every frame; the agent then jumped metres per frame on the
+        // spot (owner's play-test 2026-12-12: the endgame Stalker bouncing in the west tunnel after a catch, and
+        // the stuck chases at the camp). Such a path is kept until the destination moves at least a metre.
+        if (agent.hasPath || agent.pathPending)
+        {
+            float keep = requestedByAgent ? Mathf.Max(1f, tolerance) : tolerance;
+            // (At the end of a partial path short of it, worked out again from there: a long path can come back
+            // partial, and it then stood at its end; 2026-12-12, 36 s still in an endgame chase from 400 m.)
+            bool partialEnd = !agent.pathPending && agent.pathStatus == NavMeshPathStatus.PathPartial
+                              && agent.remainingDistance <= agent.stoppingDistance + 1.5f
+                              && FlatDistance(owner.transform.position, destination) > 5f;
+            if (!partialEnd && hasRequested && (requestedDestination - destination).sqrMagnitude <= keep * keep) return;
+        }
+        SetPathNow(destination);
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
+
+    Vector3 requestedDestination;
+    bool hasRequested, requestedByAgent;
+
+    readonly NavMeshPath movePath = new NavMeshPath();
+
+    // The nearest point on the Stalker's NavMesh within 6 m: a heard noise or a tracking guess can lie off it, and
+    // CalculatePath then fails (3 of the stuck follows on 2026-12-09 fell back to the agent's slow request).
+    Vector3 OnStalkerMesh(Vector3 point)
+        => NavMesh.SamplePosition(point, out NavMeshHit near, 6f, StalkerNavFilter) ? near.position : point;
+
+    // A path worked out now and handed to the agent; the agent's own request only if there is none.
+    void SetPathNow(Vector3 destination)
+    {
+        requestedDestination = destination;
+        hasRequested = true;
+        requestedByAgent = false;
+        // From the agent's place on the mesh: a start a little off it made CalculatePath fail (2026-12-12).
+        Vector3 start = NavMesh.SamplePosition(agent.nextPosition, out NavMeshHit onMesh, 2f, StalkerNavFilter) ? onMesh.position : agent.nextPosition;
+        if (NavMesh.CalculatePath(start, destination, StalkerNavFilter, movePath)
+            && movePath.status != NavMeshPathStatus.PathInvalid && movePath.corners.Length > 0
+            && agent.SetPath(movePath))
+            return;
+        requestedByAgent = true;
+        agent.SetDestination(destination);
     }
 
     // Run at chase speed to a position (the last known position when the player is not sensed).
@@ -130,7 +191,7 @@ public class StalkerActions
     {
         HuntSteering();
         agent.isStopped = false;
-        agent.SetDestination(position);
+        RequestPath(position, 0.5f);
     }
 
     // The nearest point on the Stalker's NavMesh within 4 m of a wanted point (the stun evade's flank point).
@@ -163,7 +224,7 @@ public class StalkerActions
         if (away.sqrMagnitude < 0.01f) away = -owner.transform.forward;
         Vector3 point = player + away.normalized * distance;
         if (NavMesh.SamplePosition(point, out NavMeshHit hit, 2f, StalkerNavFilter)) point = hit.position;
-        agent.SetDestination(point);
+        hasRequested = false; agent.SetDestination(point);
         Vector3 face = player - owner.transform.position; face.y = 0f;
         if (face.sqrMagnitude > 0.01f)
             owner.transform.rotation = Quaternion.RotateTowards(owner.transform.rotation, Quaternion.LookRotation(face), owner.chaseTurnSpeed * Time.deltaTime);
@@ -190,7 +251,7 @@ public class StalkerActions
         CalmSteering(owner.searchSpeed);
 
         searchTimer += Time.deltaTime;
-        if (searchTimer >= owner.searchPointInterval || !agent.hasPath)
+        if (searchTimer >= owner.searchPointInterval || (!agent.hasPath && !agent.pathPending))
         {
             searchTimer = 0f;
             // Points on the Stalker's own NavMesh that it can walk to, so in a tunnel it does not pick a
@@ -204,7 +265,7 @@ public class StalkerActions
                     && NavMesh.CalculatePath(agent.nextPosition, hit.position, filter, searchPath)
                     && searchPath.status == NavMeshPathStatus.PathComplete)
                 {
-                    agent.SetDestination(hit.position);
+                    hasRequested = false; agent.SetDestination(hit.position);
                     break;
                 }
             }
@@ -213,6 +274,162 @@ public class StalkerActions
 
     public void ResetSearchTimer() => searchTimer = 0f;
 
+    // ---------- Stuck check (log only, 2026-12-09) ----------
+
+    // Logs `stalker.stuck` once when it has somewhere to go but has stayed within stuckRadius for stuckTime
+    // seconds; `stalker.unstuck` when it gets away. Changes nothing in what it does.
+    const float stuckTime = 5f, stuckRadius = 1.5f;
+    Vector3 stuckAnchor;
+    float stuckSince = float.NegativeInfinity;
+    bool stuckLogged;
+    int lastWatchFrame = -10;
+
+    public void WatchStuck(string move)
+    {
+        if (agent == null || !agent.enabled) return;
+        float now = EpisodeClock.Now;
+        Vector3 here = owner.transform.position;
+        bool wantsToMove = !agent.isStopped
+                           && (agent.pathPending || (agent.hasPath && agent.remainingDistance > agent.stoppingDistance + 1f)
+                               // standing at the end of a partial path, far from where it was sent (2026-12-12)
+                               || (agent.hasPath && agent.pathStatus == NavMeshPathStatus.PathPartial && hasRequested
+                                   && FlatDistance(here, requestedDestination) > owner.unstickGoalDistance));
+        // (A frame without a path, while it jumps about, does not count as standing still on purpose.)
+        if (wantsToMove) { lastWantedMoveAt = now; TryUnstick(here, now, move); }
+        else if (now - lastWantedMoveAt > 1f) unstickSince = float.NegativeInfinity;
+        Vector3 moved = here - stuckAnchor; moved.y = 0f;
+        // (Not called while stunned or exorcised: a stun is not being stuck. 18 of 23 on 2026-12-09 were stuns.)
+        bool resumed = Time.frameCount - lastWatchFrame > 1;
+        lastWatchFrame = Time.frameCount;
+        if (resumed) stuckLogged = false;
+        if (resumed || !wantsToMove || float.IsNegativeInfinity(stuckSince) || moved.sqrMagnitude > stuckRadius * stuckRadius)
+        {
+            if (stuckLogged)
+                RunLog.Event("stalker.unstuck").Vec("s_pos", here).Num("stuck_for", now - stuckSince).Send();
+            stuckAnchor = here;
+            stuckSince = now;
+            stuckLogged = false;
+            return;
+        }
+        if (stuckLogged || now - stuckSince < stuckTime) return;
+        stuckLogged = true;
+        RunLog.Event("stalker.stuck").Str("move", move).Vec("s_pos", here).Vec("destination", agent.destination)
+            .Bool("pending", agent.pathPending).Str("path", agent.pathStatus.ToString().ToLowerInvariant())
+            .Num("remaining", agent.pathPending ? -1f : agent.remainingDistance).Send();
+    }
+
+    // ---------- Unstick (owner, 2026-12-12) ----------
+
+    // A game rule, not a decision: when it has somewhere more than unstickGoalDistance away but has stayed within
+    // unstickRadius of one place for unstickTime (standing, or jumping about on a bad patch of NavMesh: the west
+    // tunnel and the camp), it is moved a short way along its path, or else to a nearby NavMesh point, preferably
+    // one the player cannot see, and its path is worked out again to the same destination (`stalker.unstick`).
+    // Owner: "teleport him away from that spot slightly ... since I can't go over every single spot".
+    Vector3 unstickAnchor;
+    float unstickSince = float.NegativeInfinity;
+    int lastUnstickFrame = -10;
+    float lastWantedMoveAt = float.NegativeInfinity;
+    Vector3 progressDestination, wideAnchor;
+    float bestDestDistance, progressSince;
+    float lastUnstickAt = float.NegativeInfinity;
+    int unstickRepeats;
+    readonly NavMeshPath unstickPath = new NavMeshPath();
+
+    void TryUnstick(Vector3 here, float now, string move)
+    {
+        bool resumed = Time.frameCount - lastUnstickFrame > 30;
+        lastUnstickFrame = Time.frameCount;
+        Vector3 dest = hasRequested ? requestedDestination : agent.destination;
+        Vector3 toDest = dest - here; toDest.y = 0f;
+        Vector3 destMoved = dest - progressDestination; destMoved.y = 0f;
+        // Stuck either way: staying near one place, or (jumping about over more than that) not getting closer to a
+        // destination that stays put.
+        if (resumed || float.IsNegativeInfinity(unstickSince) || toDest.magnitude <= owner.unstickGoalDistance || destMoved.magnitude > 5f)
+        {
+            unstickAnchor = here;
+            unstickSince = now;
+            progressDestination = dest;
+            wideAnchor = here;
+            bestDestDistance = toDest.magnitude;
+            progressSince = now;
+            return;
+        }
+        Vector3 off = here - unstickAnchor; off.y = 0f;
+        if (off.magnitude > owner.unstickRadius) { unstickAnchor = here; unstickSince = now; }
+        // No progress counts only while it also stays within twice the radius (jumping about on one patch): a long
+        // way round on a winding path does not get closer in a straight line either (264 false unsticks on patrol).
+        Vector3 offWide = here - wideAnchor; offWide.y = 0f;
+        if (offWide.magnitude > owner.unstickRadius * 2f) { wideAnchor = here; bestDestDistance = toDest.magnitude; progressSince = now; }
+        if (toDest.magnitude < bestDestDistance - 3f) { bestDestDistance = toDest.magnitude; progressSince = now; }
+        bool still = now - unstickSince >= owner.unstickTime;
+        bool noProgress = now - progressSince >= owner.unstickTime;
+        if (!still && !noProgress) return;
+        unstickSince = now;
+        progressSince = now;
+        bestDestDistance = toDest.magnitude;
+
+        // Again soon after the last time: it was put back on the bad patch; farther, and around it rather than along.
+        bool again = now - lastUnstickAt < 20f;
+        unstickRepeats = again ? unstickRepeats + 1 : 0;
+        lastUnstickAt = now;
+        if (!FindUnstickPoint(here, dest, unstickRepeats, out Vector3 to)) return;
+        float stuckFor = owner.unstickTime;
+        agent.Warp(to);
+        SetPathNow(dest);
+        unstickAnchor = to;
+        RunLog.Event("stalker.unstick").Str("move", move).Str("why", still ? "still" : "no_progress").Num("repeat", unstickRepeats)
+            .Vec("from", here).Vec("to", to).Vec("destination", dest).Num("stuck_for", stuckFor).Send();
+    }
+
+    bool FindUnstickPoint(Vector3 here, Vector3 dest, int repeats, out Vector3 point)
+    {
+        point = here;
+        var filter = StalkerNavFilter;
+        var candidates = new List<Vector3>();
+        float reach = owner.unstickDistance * (1f + repeats);
+        // Along its path first, past the bad patch (not when that already failed).
+        if (repeats == 0 && NavMesh.CalculatePath(OnStalkerMesh(here), dest, filter, unstickPath) && unstickPath.corners.Length > 1)
+        {
+            var c = unstickPath.corners;
+            float walked = 0f;
+            foreach (float want in new[] { owner.unstickDistance * 1.5f, owner.unstickDistance })
+            {
+                walked = 0f;
+                for (int i = 1; i < c.Length; i++)
+                {
+                    float seg = Vector3.Distance(c[i - 1], c[i]);
+                    if (walked + seg >= want) { candidates.Add(Vector3.Lerp(c[i - 1], c[i], (want - walked) / Mathf.Max(seg, 0.01f))); break; }
+                    walked += seg;
+                }
+            }
+        }
+        // Else around it.
+        for (int k = 0; k < 8; k++)
+            candidates.Add(here + Quaternion.AngleAxis(k * 45f, Vector3.up) * Vector3.forward * reach);
+
+        Transform player = perception.Player;
+        bool found = false;
+        foreach (bool needHidden in new[] { true, false })
+        {
+            foreach (var want in candidates)
+            {
+                if (!NavMesh.SamplePosition(want, out NavMeshHit hit, 3f, filter)) continue;
+                Vector3 p = hit.position;
+                Vector3 moved = p - here; moved.y = 0f;
+                if (moved.magnitude < owner.unstickRadius * 0.5f) continue;
+                if (!NavMesh.CalculatePath(p, dest, filter, unstickPath) || unstickPath.status != NavMeshPathStatus.PathComplete) continue;
+                if (needHidden && player != null
+                    && !Physics.Linecast(player.position + Vector3.up * 1.6f, p + Vector3.up * owner.EyeHeightWorld, owner.obstacleMask, QueryTriggerInteraction.Ignore))
+                    continue;
+                point = p;
+                found = true;
+                break;
+            }
+            if (found) break;
+        }
+        return found;
+    }
+
     // ---------- Passive moves (D34) ----------
 
     // Walk to a point at a given speed (Follow, Withdraw). Returns true once there.
@@ -220,7 +437,11 @@ public class StalkerActions
     {
         CalmSteering(speed);
         agent.isStopped = false;
-        if ((agent.destination - point).sqrMagnitude > 0.25f || !agent.hasPath) agent.SetDestination(point);
+        point = OnStalkerMesh(point);
+        // (Not while a path is being worked out: with no path yet, it asked again every frame and never got one;
+        // 2026-12-09, following a candle ping 118 m off it stood still for half a minute.)
+        // (Compared with the point asked for: see RequestPath.)
+        if (!agent.pathPending && (!hasRequested || (requestedDestination - point).sqrMagnitude > 0.25f || !agent.hasPath)) SetPathNow(point);
         if (agent.pathPending) return false;
         return !agent.hasPath || agent.remainingDistance <= Mathf.Max(owner.waypointTolerance, agent.stoppingDistance + 0.25f);
     }
@@ -229,7 +450,7 @@ public class StalkerActions
     public void HoldAndFace(Vector3 point)
     {
         agent.isStopped = true;
-        agent.ResetPath();
+        agent.ResetPath(); hasRequested = false;
         agent.updateRotation = false;
         Vector3 d = point - owner.transform.position; d.y = 0f;
         if (d.sqrMagnitude > 0.01f)
@@ -298,7 +519,7 @@ public class StalkerActions
         return result;
     }
 
-    public void ClearPath() => agent.ResetPath();
+    public void ClearPath() { agent.ResetPath(); hasRequested = false; }
 
     // ---------- Patrol by area (stage 4g, D27) ----------
     // The brain chooses an area (a zone); these actions walk it: the area's patrol points in random order
@@ -353,7 +574,7 @@ public class StalkerActions
         if (!patrolLegIssued || resumed)
         {
             agent.isStopped = false;
-            agent.SetDestination(patrolQueue[0]);
+            hasRequested = false; agent.SetDestination(patrolQueue[0]);
             patrolLegIssued = true;
             float dist = Vector3.Distance(owner.transform.position, patrolQueue[0]);
             patrolLegDeadline = EpisodeClock.Now + dist / Mathf.Max(0.5f, owner.patrolSpeed) * 2f + 10f;
@@ -405,7 +626,7 @@ public class StalkerActions
         if (agent != null)
         {
             agent.Warp(worldPosition);
-            agent.ResetPath();
+            agent.ResetPath(); hasRequested = false;
             agent.isStopped = false;
         }
         else
@@ -436,7 +657,7 @@ public class StalkerActions
 
         state.IsAttacking = true;
         agent.isStopped = true;
-        agent.ResetPath();
+        agent.ResetPath(); hasRequested = false;
         agent.updateRotation = false;
 
         RunLog.Event("stalker.attack_start")
@@ -601,7 +822,7 @@ public class StalkerActions
         {
             agent.updateRotation = true;   // a stun can interrupt a swing (D36), which turns it by hand
             agent.isStopped = true;
-            agent.ResetPath();
+            agent.ResetPath(); hasRequested = false;
             agent.velocity = Vector3.zero;
         }
 

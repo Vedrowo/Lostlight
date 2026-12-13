@@ -5,8 +5,8 @@ using UnityEngine;
 // The episode loop for training runs (roadmap stage 5b, D45, Documentation/STAGE5_PLAN.md 3.3 and 3.4):
 // reset -> run -> end (reason) -> log -> reset, without reloading the scene.
 //
-// Stage 5c: each episode starts from a preset (EpisodeStarts): "game" puts the player and the Stalker on random
-// points chosen from the episode's seed; "scene" keeps the scene's positions (the 5b behaviour, the default, used by
+// Stage 5c: each episode starts from a preset (EpisodeStarts): "game" puts the player where the game starts them and
+// the Stalker on a random point chosen from the episode's seed, "random" both on random points; "scene" keeps the scene's positions (the 5b behaviour, the default, used by
 // the trace harness). With a preset other than "scene" the first episode is reset as well, right after the scene's
 // Start methods, so every episode, the first included, starts the same way for the same seed.
 //
@@ -29,8 +29,8 @@ public class EpisodeManager : MonoBehaviour
     // When an episode ends, with its end reason, before the run log is closed.
     public static event Action<EpisodeInfo, string> EpisodeEnded;
 
-    [Tooltip("Game seconds before an episode ends as a timeout (PROPOSED: 10 game minutes, STAGE5_PLAN.md 3.4). 0: no limit.")]
-    public float maxEpisodeSeconds = 600f;
+    [Tooltip("Game seconds before an episode ends as a timeout (PROPOSED: 20 game minutes since 2026-12-08, was 10 (STAGE5_PLAN.md 3.4)). 0: no limit.")]
+    public float maxEpisodeSeconds = 1200f;
     [Tooltip("Stop after this many episodes (0: run until stopped).")]
     public int maxEpisodes = 0;
     [Tooltip("Quit the application after the last episode (headless runs).")]

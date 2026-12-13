@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: TerrainAntiTiling
+  m_Shader: {fileID: 4800000, guid: 73708136decf40eebad8dd59c4cb7c57, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _TERRAIN_BLEND_HEIGHT
+  - _TERRAIN_INSTANCED_PERPIXEL_NORMAL
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _EnableHeightBlend: 1
+    - _HeightTransition: 0.25
+    - _EnableInstancedPerPixelNormal: 1
+    - _AntiTileStrength: 1
+    - _AntiTileScale: 0.63
+    - _AntiTileRotation: 37
+    - _AntiTileNoiseScale: 0.08
+    - _AntiTileContrast: 3
+    - _MacroScale: 0.02
+    - _MacroBrightness: 0.3
+    - _MacroTintStrength: 0.35
+    - _MacroSaturation: 1
+    m_Colors:
+    - _MacroTint: {r: 0.85, g: 0.9, b: 0.7, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

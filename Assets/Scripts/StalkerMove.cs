@@ -102,6 +102,24 @@ public class StalkerMove : MonoBehaviour, IEpisodeReset
     public float peripheralSightRange = 60f;
     [Tooltip("In the peripheral view the player is noticed only when moving faster than this (metres per second, horizontal).")]
     public float peripheralMotionSpeed = 0.5f;
+    [Tooltip("At night it sees only this far in the central cone (metres); blended from sightRange over dusk, as the player bot's daylight (owner, 2026-12-08, PROPOSED).")]
+    public float nightSightRange = 35f;
+    [Tooltip("At night it notices movement in the peripheral view only this far (metres), blended like nightSightRange (PROPOSED).")]
+    public float nightPeripheralSightRange = 20f;
+    [Tooltip("A player with the flashlight on is seen as far as by day (the light gives them away).")]
+    public bool flashlightRevealsAtNight = true;
+    [Tooltip("A crouching player (flashlight off) is seen only this share of the central range (owner, 2026-12-09, PROPOSED).")]
+    public float crouchSightFactor = 0.6f;
+    [Tooltip("A crouching player (flashlight off) moving in the peripheral view is noticed only within this share of its range (PROPOSED).")]
+    public float crouchPeripheralFactor = 0.5f;
+    [Tooltip("Spotting takes time (owner, 2026-12-09): within this distance (m) a player is seen at once.")]
+    public float spotInstantRange = 10f;
+    [Tooltip("Beyond spotInstantRange, each second in view spots a player this many metres farther (45: about 1 s at 50 m, 2 s at 100 m).")]
+    public float spotMetresPerSecond = 45f;
+    [Tooltip("Seconds after it last had the player in sight during which sight is immediate again.")]
+    public float spotMemoryTime = 3f;
+    [Tooltip("A player not seen lately and standing still farther than this (m) is not noticed (owner, 2026-12-09).")]
+    public float stillUnseenBeyond = 50f;
 
     [Header("Hearing")]
     // Since stage 4c the Stalker hears noise events only (D22): each noise carries its own audible radius.
@@ -289,6 +307,12 @@ public class StalkerMove : MonoBehaviour, IEpisodeReset
     public float standoffDistance = 3.2f;
     [Tooltip("Speed when backing off to that distance (m/s).")]
     public float backoffSpeed = 6f;
+    [Header("Unstick (owner, 2026-12-12)")]
+    [Tooltip("Stayed within unstickRadius (metres) of one place for unstickTime (seconds) with a destination farther than unstickGoalDistance: moved about unstickDistance along its path, or around it.")]
+    public float unstickTime = 5f;
+    public float unstickRadius = 8f;
+    public float unstickGoalDistance = 12f;
+    public float unstickDistance = 10f;
     [Tooltip("The first catch (the capture) is a grab: no wind-up when the player is already in reach and in front of it.")]
     public bool instantFirstGrab = true;
 
@@ -450,6 +474,7 @@ public class StalkerMove : MonoBehaviour, IEpisodeReset
         }
 
         brain.Think(player);
+        actions.WatchStuck(StalkerActionCatalogue.LogName(CurrentAction));
 
         actions.UpdateAnimation();
         actions.UpdateFootsteps();

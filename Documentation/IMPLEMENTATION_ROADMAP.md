@@ -128,7 +128,7 @@ Stages 0, 1 and 3 have no dependencies and can be done in any order. Stages 0 to
 - **Depends on**: 3, 4, 5.
 - **Result**: the bot completes and fails runs against the scripted Stalker in a believable way.
 - **Verify**: watch runs of each persona; logs show measurably different behaviour per persona; win rate is neither near 0% nor near 100%.
-- **Status**: In progress. Planned 2026-12-05 (D47); step 6a (senses, memory, overlay) done and verified headless on a copy 2026-12-05 (STAGE6_PLAN.md section 7), waiting for the owner's check in the Editor.
+- **Status**: In progress. Planned 2026-12-05 (D47); step 6a (senses, memory, overlay) done and verified headless on a copy 2026-12-05 (STAGE6_PLAN.md section 7); step 6b (objective loop and driver) done and verified headless on a copy 2026-12-06; reworked after the owner's check into a first-time player (D48, 2026-12-06), verified headless, waiting for the owner's next check; step 6c (reactions to the Stalker) done and verified headless on a copy 2026-12-06, waiting for the owner's check.
 
 ## Stage 7: RL brain and first real enemy AI training
 

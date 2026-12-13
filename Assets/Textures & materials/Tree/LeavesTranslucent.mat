@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: LeavesTranslucent
+  m_Shader: {fileID: 4800000, guid: eec6945f8530495b91c7d16d4647eb10, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _GROUND_SHADING
+  - _LEAF_TRANSLUCENCY
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 1
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 4a9462e81d0be724da0241682fb8a0b8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TerrainColorMap:
+        m_Texture: {fileID: 2800000, guid: 51fcc22123541aa41a3a320566c8683d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Brightness: 0.85
+    - _CanopyBottom: 1.5927546
+    - _CanopyDarkness: 0.55
+    - _CanopyHeight: 23.017431
+    - _Cutoff: 0.5
+    - _ForwardScatter: 1
+    - _GroundShading: 1
+    - _LeafShadowLeak: 0.2
+    - _LeafTranslucency: 1
+    - _LocalScatter: 0.3
+    - _LocalTranslucency: 0.35
+    - _LocalTransmissionRange: 30
+    - _NormalUp: 0.35
+    - _Saturation: 0.75
+    - _SkyTransmission: 0.5
+    - _Smoothness: 0
+    - _SwayAmount: 1
+    - _TerrainTintAll: 0.1
+    - _Translucency: 1.01
+    - _TransmissionDistortion: 0.3
+    - _TransmissionPower: 4
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _TerrainColorRect: {r: -36.7, g: -459.3, b: 0.002, a: 0.002}
+    - _TransmissionColor: {r: 0.85, g: 1, b: 0.45, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -49,7 +49,18 @@ public class FlashlightController : MonoBehaviour, IEpisodeReset
     [Tooltip("The swing grows with speed up to this multiple.")]
     public float maxSwingScale = 2f;
 
+    [Header("Switch click (2026-12-12, PROPOSED values)")]
+    [Tooltip("Played when the switch is pressed on. Empty: a soft click is generated at start.")]
+    public AudioClip clickOnClip;
+    [Tooltip("Played when the switch is pressed off (also when it is pressed with too little charge). Empty: a generated click, a little lower.")]
+    public AudioClip clickOffClip;
+    [Range(0f, 1f)] public float clickVolume = 0.35f;
+    [Tooltip("Random pitch spread (+/-) so repeated clicks do not sound identical.")]
+    [Range(0f, 0.2f)] public float clickPitchJitter = 0.05f;
+
     PlayerInputRouter input;
+    AudioSource clickSource;
+    readonly System.Random clickRandom = new System.Random(7);   // not UnityEngine.Random, so seeded runs are unchanged; readonly, so episode snapshots skip it
     Image batteryFill;
     bool belowMinimum;
 
@@ -85,6 +96,7 @@ public class FlashlightController : MonoBehaviour, IEpisodeReset
         if (playerMovement == null) playerMovement = FindAnyObjectByType<PlayerMovement>();
 
         SetUpBatteryBar();
+        SetUpClick();
     }
 
     void Update()
@@ -148,11 +160,79 @@ public class FlashlightController : MonoBehaviour, IEpisodeReset
 
         if (!_isOn && !battery.CanTurnOn)
         {
+            PlayClick(false);   // the switch still clicks; the light stays off
             RunLog.Event("player.flashlight_refused").Num("battery", battery.Percent).Send();
             return;
         }
 
         SetOn(!_isOn);
+        PlayClick(_isOn);
+    }
+
+    // ---------- Switch click (presentation only: not a NoiseSystem noise, so the Stalker does not hear it) ----------
+
+    void SetUpClick()
+    {
+        if (clickOnClip == null) clickOnClip = MakeClick("FlashlightClickOn", 1f, 101);
+        if (clickOffClip == null) clickOffClip = MakeClick("FlashlightClickOff", 0.82f, 202);
+
+        var go = new GameObject("FlashlightClick");
+        go.transform.SetParent(flashlight != null ? flashlight.transform : transform, false);
+        clickSource = go.AddComponent<AudioSource>();
+        clickSource.playOnAwake = false;
+        clickSource.spatialBlend = 0f;   // in the player's hand
+    }
+
+    void PlayClick(bool on)
+    {
+        AudioClip clip = on ? clickOnClip : clickOffClip;
+        if (clickSource == null || clip == null) return;
+        clickSource.pitch = 1f + ((float)clickRandom.NextDouble() * 2f - 1f) * clickPitchJitter;
+        clickSource.PlayOneShot(clip, clickVolume);
+    }
+
+    // A small plastic switch: a muffled tick as it gives, then a fainter one as it seats about 14 ms later.
+    // Short noise bursts through a low-pass filter plus a quick low "thock"; no sharp high end.
+    static AudioClip MakeClick(string name, float tone, int seed)
+    {
+        const int rate = 44100;
+        int length = (int)(rate * 0.06f);
+        var data = new float[length];
+        var rng = new System.Random(seed);
+
+        AddTick(data, rate, rng, 0f, 1f, tone);
+        AddTick(data, rate, rng, 0.014f, 0.45f, tone * 1.15f);
+
+        float peak = 0f;
+        for (int i = 0; i < length; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+        if (peak > 0f)
+            for (int i = 0; i < length; i++) data[i] *= 0.9f / peak;
+        // fade the last 5 ms so the clip ends silently
+        int fade = rate / 200;
+        for (int i = 0; i < fade; i++) data[length - 1 - i] *= i / (float)fade;
+
+        var clip = AudioClip.Create(name, length, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    static void AddTick(float[] data, int rate, System.Random rng, float start, float gain, float tone)
+    {
+        int s0 = (int)(start * rate);
+        float lp = 0f, lp2 = 0f;
+        float cutoff = 0.18f * tone;                 // one-pole low-pass, about 1.4 kHz: soft, not snappy
+        float thockFreq = 900f * tone;
+        for (int i = 0; s0 + i < data.Length; i++)
+        {
+            float t = i / (float)rate;
+            float env = Mathf.Exp(-t / 0.0035f);     // a few ms
+            if (env < 0.0005f) break;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += cutoff * (n - lp);
+            lp2 += cutoff * (lp - lp2);
+            float thock = Mathf.Sin(2f * Mathf.PI * thockFreq * t) * Mathf.Exp(-t / 0.006f) * 0.6f;
+            data[s0 + i] += gain * (lp2 * 3f * env + thock);
+        }
     }
 
     void SetOn(bool on)

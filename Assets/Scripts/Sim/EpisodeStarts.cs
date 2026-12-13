@@ -10,14 +10,17 @@ using UnityEngine.AI;
 //
 // Presets:
 //   "scene": the positions the scene placed them at (the 5b behaviour; the trace harness uses it).
-//   "game":  the player on a random point of the Humanoid NavMesh inside a zone (not a Lair zone), the Stalker on
-//            a random point of its own NavMesh inside a zone, at least MinStalkerDistance away from the player;
-//            both connected by NavMesh to where the scene placed them (no islands or roofs); random facings.
+//   "game":  the player where the game starts them (the scene's position and facing, as a person starting the game;
+//            owner, 2026-12-06), the Stalker on a random point of its own NavMesh inside a zone, at least
+//            MinStalkerDistance away from the player and connected by NavMesh to where the scene placed it; random facing.
+//   "random": as "game", but the player too on a random point of the Humanoid NavMesh inside a zone (not a Lair
+//            zone), connected to the scene's position; random facing (the stage 5c "game" preset).
 // Later presets (short scenarios for stage 7) are added here when stage 7 needs them.
 public static class EpisodeStarts
 {
     public const string Scene = "scene";
     public const string Game = "game";
+    public const string Random = "random";
 
     // PROPOSED values (D45: at least 60 m).
     public static float MinStalkerDistance = 60f;
@@ -41,6 +44,7 @@ public static class EpisodeStarts
     static bool sceneKnown;
     static Vector3 scenePlayer, sceneStalker;
     static float playerPivotHeight;   // the player's pivot above the ground at its scene position
+    static float scenePlayerYaw;      // the camera's facing at the scene position
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void Clear()
@@ -51,7 +55,7 @@ public static class EpisodeStarts
         sceneKnown = false;
     }
 
-    public static bool IsKnown(string preset) => preset == Scene || preset == Game;
+    public static bool IsKnown(string preset) => preset == Scene || preset == Game || preset == Random;
 
     // Remembers where the scene placed the characters (call once, before the first start is applied).
     public static void CaptureScene()
@@ -63,6 +67,8 @@ public static class EpisodeStarts
         scenePlayer = player.transform.position;
         sceneStalker = stalker.transform.position;
         playerPivotHeight = GroundBelow(scenePlayer, out float ground) ? scenePlayer.y - ground : 1f;
+        var cam = Object.FindAnyObjectByType<PlayerCam>();
+        scenePlayerYaw = cam != null ? cam.transform.eulerAngles.y : player.transform.eulerAngles.y;
     }
 
     // Chooses the start for an episode. Returns false (and keeps the scene's positions) if the preset is unknown
@@ -83,10 +89,10 @@ public static class EpisodeStarts
             Debug.LogWarning("EpisodeStarts: no player or Stalker in the scene; using the scene's positions.");
             return false;
         }
-        return ChooseGame(seed);
+        return ChooseStarts(seed, randomPlayer: preset == Random);
     }
 
-    static bool ChooseGame(int seed)
+    static bool ChooseStarts(int seed, bool randomPlayer)
     {
         var stalkerAgent = Object.FindAnyObjectByType<StalkerMove>()?.GetComponent<NavMeshAgent>();
         int stalkerAgentType = stalkerAgent != null ? stalkerAgent.agentTypeID : 0;
@@ -118,7 +124,8 @@ public static class EpisodeStarts
         // The player.
         Vector3 playerPoint = default;
         Zone playerZone = null;
-        bool found = false;
+        bool found = !randomPlayer;
+        if (!randomPlayer) playerPoint = playerReference ? pr.position : scenePlayer;
         for (int i = 0; i < Tries && !found; i++)
         {
             playerZone = PickZone(playerZones, rng);
@@ -153,13 +160,15 @@ public static class EpisodeStarts
         }
 
         float playerY = GroundBelow(playerPoint, out float ground) ? ground : playerPoint.y;
-        Player = new CharacterStart
-        {
-            IsSet = true,
-            Position = new Vector3(playerPoint.x, playerY + playerPivotHeight, playerPoint.z),
-            Yaw = (float)(rng.NextDouble() * 360.0),
-            Zone = playerZone.Id
-        };
+        Player = randomPlayer
+            ? new CharacterStart
+            {
+                IsSet = true,
+                Position = new Vector3(playerPoint.x, playerY + playerPivotHeight, playerPoint.z),
+                Yaw = (float)(rng.NextDouble() * 360.0),
+                Zone = playerZone.Id
+            }
+            : new CharacterStart { IsSet = true, Position = scenePlayer, Yaw = scenePlayerYaw, Zone = ZoneRegistry.IdAt(scenePlayer) };
         Stalker = new CharacterStart
         {
             IsSet = true,

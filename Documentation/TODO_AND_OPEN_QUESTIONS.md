@@ -32,6 +32,8 @@ Last updated: 2026-11-12. Move an item to [DECISIONS.md](DECISIONS.md) when the 
 
 - **Day and night transition (2026-11-28):** DONE. L1 to L5 finished and closed by the owner 2026-11-29 (D44).
 
+- **Horror atmosphere and later start (owner's request, 2026-12-10):** waiting for the owner's check. Add an empty object with `HorrorAtmosphere` and `GroundMist` to `MainGame 1`, set `GameManager.explorationStartTime` to 17 there, then check the Console and tune in Play mode (see CURRENT_ARCHITECTURE.md, Scripts). OPEN: the later start leaves about 40 in-game minutes instead of about 4 hours 40 minutes before the sight ranges start to fall towards the night range (35 m, from about 17:40, BotSight), so bot and Stalker runs recorded with a 13:00 start are not comparable with new ones.
+
 ## Game design questions still unanswered
 
 - Bad endings: two in total, one per non-search mode?

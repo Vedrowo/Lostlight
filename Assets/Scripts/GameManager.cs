@@ -22,8 +22,9 @@ public class GameManager : MonoBehaviour, IEpisodeReset
     public AudioManager audioManager;
 
     [Header("Time of Day")]
-    [Tooltip("Starting time in Exploration.")]
-    public float explorationStartTime = 13f;
+    [Tooltip("Starting time in Exploration. 17:00 (sun at 15 degrees) is just before the sun starts to set " +
+             "(owner, 2026-12-10; was 13). The scene keeps its own value: set it in the Inspector.")]
+    public float explorationStartTime = 17f;
     [Tooltip("Maximum time during Exploration — cycle stops here.")]
     public float explorationMaxTime = 24f;
     [Tooltip("Time set when player wakes up after being caught.")]
@@ -64,6 +65,12 @@ public class GameManager : MonoBehaviour, IEpisodeReset
     {
         if (Instance != this) return;
 
+        // The capture sequence owns the state from the catch until the player is up again: the Stalker's chase
+        // and search signals are ignored meanwhile. (Owner's play-test 2026-12-12: it saw the player being
+        // dragged, which set Chased mid-drag and saved Dragging as the state to return to; its search then ended
+        // during the escape and put the game back in Dragging, so the player crawled at drag speed in the cave.)
+        if (InCaptureSequence(currentState) && signal != StalkerSignal.Exorcised) return;
+
         switch (signal)
         {
             case StalkerSignal.PlayerDetected:
@@ -87,6 +94,8 @@ public class GameManager : MonoBehaviour, IEpisodeReset
 
             case StalkerSignal.PlayerCaught:
                 hasBeenCaught = true;
+                // A chase still running when the player wakes, ending, returns to the escape, not to before the catch.
+                stalkerPreviousState = GameState.EscapeSequence;
                 SetState(GameState.Caught);
                 break;
 
@@ -95,6 +104,9 @@ public class GameManager : MonoBehaviour, IEpisodeReset
                 break;
         }
     }
+
+    static bool InCaptureSequence(GameState s) =>
+        s == GameState.Caught || s == GameState.Dragging || s == GameState.Blackout || s == GameState.GettingUp;
 
     void Start()
     {

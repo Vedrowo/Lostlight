@@ -157,6 +157,8 @@ public class StalkerPerception
     }
     public Vector3 EyePosition() => LookPoint(owner.transform.position);
 
+    float lastSightCheckAt = float.NegativeInfinity, lastSpottedAt = float.NegativeInfinity, spotProgress;
+
     public float DistanceTo(Transform target) => Vector3.Distance(owner.transform.position, target.position);
 
     // Sight (cone + line of sight) and hearing (noise events, D22).
@@ -166,26 +168,64 @@ public class StalkerPerception
         Transform self = owner.transform;
         p.Distance = Vector3.Distance(self.position, target.position);
 
-        if (p.Distance <= Mathf.Max(owner.sightRange, owner.peripheralSightRange))
+        SightRanges(out float centralRange, out float peripheralRange);
+        // A crouching player is a smaller, lower shape: seen less far, and moving in the peripheral view noticed
+        // only nearer (owner, 2026-12-09). Not with the flashlight on: the light gives them away.
+        BodyPointsOf(target, out Vector3 bodyEye, out Vector3 bodyTorso);
+        if (bodyCached != null && bodyCached.IsCrouching)
+        {
+            if (flashlightCached == null) flashlightCached = Object.FindAnyObjectByType<FlashlightController>();
+            if (flashlightCached == null || !flashlightCached.IsOn)
+            {
+                centralRange *= owner.crouchSightFactor;
+                peripheralRange *= owner.crouchPeripheralFactor;
+            }
+        }
+        bool inSight = false;
+        float seenSpeed = 0f;
+        if (p.Distance <= Mathf.Max(centralRange, peripheralRange))
         {
             // Since D33 the Stalker looks at the player's body (camera and torso points), not at a point
             // eyeHeight above them, so rocks, logs and ridges give cover.
             // Since D35: a central cone seen far; a wide peripheral view, nearer, that only notices movement;
             // only behind it is blind.
             Vector3 eyePos = EyePosition();
-            BodyPointsOf(target, out Vector3 bodyEye, out Vector3 bodyTorso);
             float angle = FlatAngle(self.forward, bodyEye - self.position);
             Vector3 v = TargetVelocity(target);
             float flatSpeed = new Vector2(v.x, v.z).magnitude;
 
-            var zone = ViewZoneOf(angle, p.Distance, owner.fieldOfViewAngle, owner.sightRange, owner.peripheralViewAngle, owner.peripheralSightRange);
+            var zone = ViewZoneOf(angle, p.Distance, owner.fieldOfViewAngle, centralRange, owner.peripheralViewAngle, peripheralRange);
             bool noticeable = zone == ViewZone.Central || (zone == ViewZone.Peripheral && flatSpeed > owner.peripheralMotionSpeed);
             if (noticeable)
             {
                 if (BodyVisible(eyePos, bodyEye, bodyTorso, owner.obstacleMask))
-                    p.CanSee = true;
+                {
+                    inSight = true;
+                    seenSpeed = flatSpeed;
+                }
             }
         }
+
+        // Spotting takes time (owner, 2026-12-09): a player it has not had in sight lately must stay in view for
+        // (distance - spotInstantRange) / spotMetresPerSecond seconds (about 1 s at 50 m, 2 s at 100 m) before it
+        // is seen; and beyond stillUnseenBeyond a player standing still is not noticed at all. Once seen, sight is
+        // immediate again for spotMemoryTime seconds after it last had them in sight.
+        float now = EpisodeClock.Now;
+        float sdt = float.IsNegativeInfinity(lastSightCheckAt) ? 0f : Mathf.Clamp(now - lastSightCheckAt, 0f, 0.5f);
+        lastSightCheckAt = now;
+        bool knownNow = now - lastSpottedAt <= owner.spotMemoryTime;
+        if (inSight && !knownNow && p.Distance > owner.stillUnseenBeyond && seenSpeed <= owner.peripheralMotionSpeed) inSight = false;
+        if (inSight)
+        {
+            spotProgress += sdt;
+            float need = knownNow ? 0f : Mathf.Max(0f, (p.Distance - owner.spotInstantRange) / Mathf.Max(0.01f, owner.spotMetresPerSecond));
+            if (spotProgress >= need)
+            {
+                p.CanSee = true;
+                lastSpottedAt = now;
+            }
+        }
+        else spotProgress = Mathf.Max(0f, spotProgress - sdt);
 
         if (p.CanSee)
         {
@@ -213,7 +253,6 @@ public class StalkerPerception
                          || hiding.CurrentSpot.FlatDistance(self.position) <= 1f;
             if (close)
             {
-                BodyPointsOf(target, out Vector3 bodyEye, out Vector3 bodyTorso);
                 if (BodyVisible(EyePosition(), bodyEye, bodyTorso, owner.obstacleMask))
                 {
                     p.CanSee = true;
@@ -260,6 +299,31 @@ public class StalkerPerception
     }
 
     FlashlightController flashlightCached;
+    SunlightControl sunCached;
+    bool sunLooked;
+
+    // How far it sees now (owner, 2026-12-08): the day ranges by day, the night ranges at night, blended over dusk
+    // with the same sun elevations as the player bot's daylight (BotSight); by day also with no sun in the scene.
+    // A player with the flashlight on is seen as far as by day (flashlightRevealsAtNight).
+    void SightRanges(out float central, out float peripheral)
+    {
+        if (!sunLooked) { sunCached = Object.FindAnyObjectByType<SunlightControl>(); sunLooked = true; }
+        float night = sunCached != null ? NightFraction(SunlightControl.SunElevation(sunCached.timeOfDay / 24f)) : 0f;
+        if (night > 0f && owner.flashlightRevealsAtNight)
+        {
+            if (flashlightCached == null) flashlightCached = Object.FindAnyObjectByType<FlashlightController>();
+            if (flashlightCached != null && flashlightCached.IsOn) night = 0f;
+        }
+        central = Mathf.Lerp(owner.sightRange, Mathf.Min(owner.nightSightRange, owner.sightRange), night);
+        peripheral = Mathf.Lerp(owner.peripheralSightRange, Mathf.Min(owner.nightPeripheralSightRange, owner.peripheralSightRange), night);
+    }
+
+    // 0 by day, 1 at night, smoothly between (BotSight.DaylightRange's blend).
+    public static float NightFraction(float sunElevation)
+    {
+        float t = Mathf.InverseLerp(BotSight.NightElevation, BotSight.DuskStartElevation, sunElevation);
+        return 1f - t * t * (3f - 2f * t);
+    }
 
     // The player's view: their camera (PlayerMovement.cameraTransform), not Camera.main, so the debug
     // camera does not change it.

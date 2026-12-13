@@ -995,8 +995,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameSettings
   masterVolume: 10
-  mouseSensitivityX: 200
-  mouseSensitivityY: 150
+  mouseSensitivityX: 100
+  mouseSensitivityY: 80
 --- !u!4 &499762152
 Transform:
   m_ObjectHideFlags: 0

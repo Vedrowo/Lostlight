@@ -1,6 +1,8 @@
 // Night sky: procedural stars and a moon disk (Documentation/DAY_NIGHT_PLAN.md L4, D41).
 // Drawn on a large sphere around the camera by SunlightControl, after the sky and the opaque world (so terrain and
 // trees hide it), added on top of the procedural sky. No textures. URP.
+// Dusk haze (2026-12-12): the same pass first lays a fog-coloured haze over the sky, thickest at the horizon, so the sky
+// darkens with the fogged forest and mountains (premultiplied alpha: the stars and the moon are added on top).
 Shader "Lostlight/NightSky"
 {
     Properties
@@ -15,6 +17,10 @@ Shader "Lostlight/NightSky"
         _MoonSize ("Moon radius (degrees)", Float) = 1.3
         _MoonBrightness ("Moon brightness", Float) = 2
         _MoonGlow ("Glow around the moon", Float) = 0.15
+        _HazeColor ("Haze colour", Color) = (0, 0, 0, 1)
+        _HazeHorizon ("Haze opacity at the horizon", Range(0, 1)) = 0
+        _HazeZenith ("Haze opacity overhead", Range(0, 1)) = 0
+        _HazeFalloff ("Haze falloff with height", Float) = 0.6
     }
     SubShader
     {
@@ -22,7 +28,7 @@ Shader "Lostlight/NightSky"
         Pass
         {
             Name "NightSky"
-            Blend One One
+            Blend One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
             Cull Front
@@ -36,6 +42,8 @@ Shader "Lostlight/NightSky"
                 float _Visibility, _StarDensity, _StarAmount, _StarSize, _StarBrightness;
                 float _MoonSize, _MoonBrightness, _MoonGlow;
                 float4 _MoonDir, _MoonColor;
+                float4 _HazeColor;
+                float _HazeHorizon, _HazeZenith, _HazeFalloff;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; };
@@ -92,7 +100,9 @@ Shader "Lostlight/NightSky"
 
                 float3 col = star * _StarBrightness * horizon * (1.0 - disk)
                            + _MoonColor.rgb * (disk * shade * _MoonBrightness + glow);
-                return half4(col * _Visibility, 1);
+                // Haze: horizon opacity below and at the horizon, towards the overhead opacity higher up.
+                float haze = lerp(_HazeHorizon, _HazeZenith, pow(saturate(d.y), max(_HazeFalloff, 0.05)));
+                return half4(col * _Visibility + _HazeColor.rgb * haze, haze);
             }
             ENDHLSL
         }

@@ -1683,8 +1683,8 @@ public class VolumetricCloudsURP : ScriptableRendererFeature
                 // Apply light cookie settings
                 targetLight.cookie = null;
                 UniversalAdditionalLightData additonal = targetLight.GetComponent<UniversalAdditionalLightData>();
-                additonal.lightCookieSize = Vector2.one;
-                additonal.lightCookieOffset = Vector2.zero;
+                if (additonal != null) additonal.lightCookieSize = Vector2.one;   // null while the Editor builds the player (Lostlight, 2026-12-12)
+                if (additonal != null) additonal.lightCookieOffset = Vector2.zero;
 
                 Vector2 uvScale = 1 / regionSize;
                 float minHalfValue = Unity.Mathematics.half.MinValue;
@@ -1894,8 +1894,8 @@ public class VolumetricCloudsURP : ScriptableRendererFeature
                 // Apply light cookie settings
                 targetLight.cookie = null;
                 UniversalAdditionalLightData additonal = targetLight.GetComponent<UniversalAdditionalLightData>();
-                additonal.lightCookieSize = Vector2.one;
-                additonal.lightCookieOffset = Vector2.zero;
+                if (additonal != null) additonal.lightCookieSize = Vector2.one;   // null while the Editor builds the player (Lostlight, 2026-12-12)
+                if (additonal != null) additonal.lightCookieOffset = Vector2.zero;
 
                 // Apply shadow cookie
                 Vector2 uvScale = 1 / regionSize;

@@ -49,6 +49,10 @@ public class StalkerSignalStateTests
 
         public void Apply(StalkerSignal signal)
         {
+            // Since 2026-12-12 (owner's play-test): during the capture sequence chase and search signals are
+            // ignored, and a catch makes the escape the state a later chase returns to.
+            bool capture = state == GameState.Caught || state == GameState.Dragging || state == GameState.Blackout || state == GameState.GettingUp;
+            if (capture && signal != StalkerSignal.Exorcised) return;
             switch (signal)
             {
                 case StalkerSignal.PlayerDetected:
@@ -63,6 +67,7 @@ public class StalkerSignalStateTests
                     break;
                 case StalkerSignal.PlayerCaught:
                     caught = true;
+                    previous = GameState.EscapeSequence;
                     state = GameState.Caught;
                     break;
                 case StalkerSignal.Exorcised:

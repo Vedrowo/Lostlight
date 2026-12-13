@@ -64,6 +64,9 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `stalker.hit` | `StalkerActions.TryKillTarget` | `s_pos`; later hits, 1 damage |
 | `stalker.stunned` / `stalker.stun_recovered` | `StalkerState` | `was`, `s_pos` / none |
 | `stalker.returned_to_patrol` | `StalkerState.ReturnToPatrol` | `s_pos` |
+| `stalker.stuck` | `StalkerActions.WatchStuck` | `move` (the current move, as `s_move`), `s_pos`, `destination`, `pending` (a path still being worked out), `path` (`pathcomplete`, `pathpartial`, `pathinvalid`), `remaining` (m, -1 while pending); it had somewhere to go but stayed within 1.5 m for 5 s, not counting time stunned or exorcised (2026-12-09, log only) |
+| `stalker.unstick` | `StalkerActions.TryUnstick` | `move`, `why` (`still`: within 8 m of one place for 5 s; `no_progress`: within 16 m without getting 3 m closer to a fixed destination), `repeat` (unsticks in a row within 20 s each), `from`, `to`, `destination`, `stuck_for`; the Stalker was warped a short way to get it moving again (owner, 2026-12-12; see CURRENT_ARCHITECTURE.md, Actions) |
+| `stalker.unstuck` | `StalkerActions.WatchStuck` | `s_pos`, `stuck_for` (s); it got away after a `stalker.stuck` |
 | `player.hidden` | `PlayerHiding` | `on`; `spot`, `p_pos` when hiding; `reason` (`left_spot`, `stood_up`, `flashlight`, `disabled`), `p_pos` when not (stage 4e) |
 | `stalker.saw_hide` | `ScriptedStalkerBrain.UpdateTarget` | `spot`, `dist`; the Stalker watched the player hide |
 | `stalker.spot_checked` | `ScriptedStalkerBrain` | `spot`, `found`; a suspected hiding spot was checked. Since 2026-11-27 also `reached` when not found (false: a passing-spot check that ran out of time) |
@@ -110,7 +113,11 @@ Positions are `[x, y, z]` arrays; numbers are rounded to 3 decimals.
 | `episode.start` | `EpisodeManager` | `episode`, `seed`, `resettables` (number of reset components), `preset`; with a preset that places the characters also `player_zone`, `player_x`, `player_z`, `stalker_zone`, `stalker_x`, `stalker_z` (start positions, metres); stage 5b, start fields stage 5c |
 | `episode.end` | `EpisodeManager` | `episode`, `seed`, `end_reason` (`stalker_win`, `player_win`, `timeout`, or the reason passed to `EndEpisode`), `duration` (game seconds); the run log is then closed with `end_reason` as its reason |
 | `bot.percept` | `PlayerBot` | `what`: `stalker_seen` / `stalker_lost` with `dist` (to where it was last seen), `sun` (sun elevation, degrees), `light` (flashlight on); or `stalker_heard` with `kind` (noise kind) and `dist`, at most one a second. What the player bot perceived (stage 6a); only with `-botSenses` or the Show Bot Senses menu |
-| `bot.spot` | `PlayerBot` | `spot` (candle id of the spot), `state` (`unknown`, `hinted`, `candleseen`, `empty`), `dist`; the bot's belief about a candle spot changed (stage 6a) |
+| `bot.decision` | `PlayerBot` | `option` (`lookaround` (the turn on the spot at the start, 2026-12-06), `explore`, `lamp`, `landmark`, `collect`, `place`, `wait`, `escape`, `flee`, `hide`, `stun`, `check` (lighting up a shape glimpsed in the dark, 2026-12-07), `cover` (the hider slipping into a hiding spot on its way, 2026-12-09), `none`; `stun` also while facing a sound, 6c), `target` (candle id for collect, lamp object name for lamp, hiding spot id for hide and cover, landmark id for landmark, else empty), `dist` (to the goal), `explored` (fraction of the play area looked over, 0 to 1), `carried`, `placed`, `ahead` (exploring toward open ground in sight, else a cell on the map; 2026-12-07); the playing bot changed what it does, the candle or lamp it goes for, or while exploring between look-ahead and a map cell (stage 6b; reworked 2026-12-06, D48: `spot` became `target`) |
+| `bot.found` | `PlayerBot` | `what` (`candle`, `candle_gone`, `lamp`, `ritual`, `truck`, `hiding_spot` (6c), `landmark` (2026-12-06), `glimpse` (the truck made out only as a shape in the dark, 2026-12-07)), `id` (candle id or object name), `dist`, `explored`; the bot saw something new, or saw that a candle it remembered is gone (D48, 2026-12-06; replaces `bot.spot`, which was removed with the candle-spot knowledge) |
+| `bot.explore_stall` | `PlayerBot` | `pos`, `goal`, `skipped` (cells now skipped); exploring stayed within 12 m of one place for 45 s, so the ground within 25 m of its goal is skipped (2026-12-12: a Sneaker climbed and slid on a steep hill west of the camp for 13 minutes) |
+| `bot.persona` | `TrainingSession` | `persona` (`runner`, `sneaker`, `hider`, `fighter`, `balanced`); at the start of every episode the player bot plays (stage 6d, 2026-12-08) |
+| `bot.threat` | `PlayerBot` | `reaction` (`none`, `sneak`, `flee`, `hide`, `stun`, `face`), `dist` and `age` (where and how long ago it believes the Stalker was), `in_view`, `coming`, `hunting`, `battery` (percent); the playing bot's reaction to the Stalker changed (stage 6c) |
 | `player.escaped` | `EscapeCar.TriggerEscape` | `p_pos` |
 | `interact` | `PlayerInteractor` | `kind` (`journal`, `truck`, ...), `object`, `pos`; any interaction, logged before its own event |
 | `interact.journal` | `Book` | `open`, `first_close` |
@@ -125,7 +132,7 @@ These fit the existing format without redesign:
 |---|---|
 | Brain decisions (`stalker.decision` with chosen action, target zone, available actions) | Stage 7, when the decision interface is designed. Not added in stage 2: the scripted brain has no discrete decisions to log beyond the existing transitions. |
 | Zones in samples and events; hiding spots; ritual items; noise events | Stage 4 |
-| `seed` and episode boundaries: done in training runs (stage 5b). Start presets (`preset`): done (stage 5c). Bot persona names in `player_type`: stage 6 (stage 5 uses `idle` and `wander`) | Stages 5 and 6 |
+| `seed` and episode boundaries: done in training runs (stage 5b). Start presets (`preset`): done (stage 5c). Bot persona names in `player_type`: stage 6d (stage 5 uses `idle` and `wander`; the stage 6b bot is `bot`) | Stages 5 and 6 |
 | Player input in samples (move, look, buttons), for imitation or analysis of player behaviour | When needed; the input frame is available from `PlayerInputRouter.Current` |
 | Analysis scripts in `ml/` that read `.jsonl` into tables | Stage 8 or earlier as needed |
 | Schema version bump when a field changes meaning | Any stage |

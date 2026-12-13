@@ -406,6 +406,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
     bool hasStand;
     Vector3 standPoint;
     float watchUntil;
+    bool watchAfterWithdraw;   // watching from where it withdrew to (owner, 2026-12-09)
     float nextReplanTime;
     float lookedAtTimer;
     float lastWithdrawTime = -999f;
@@ -545,7 +546,11 @@ public class ScriptedStalkerBrain : IStalkerBrain
             case StalkerActionKind.Withdraw:
                 if (!hasStand || actions.WalkTo(standPoint, owner.withdrawSpeed))
                 {
-                    passiveMove = StalkerActionKind.Follow;
+                    // There: it stands and watches the player from its cover for a while instead of walking
+                    // straight back in (owner, 2026-12-09: it looked like it spun around; scarier to watch).
+                    passiveMove = StalkerActionKind.Watch;
+                    watchUntil = EpisodeClock.Now + Random.Range(owner.watchTimeMin, owner.watchTimeMax);
+                    watchAfterWithdraw = true;
                     hasStand = false;
                 }
                 break;
@@ -561,9 +566,12 @@ public class ScriptedStalkerBrain : IStalkerBrain
                     nextNoiseTime = EpisodeClock.Now + Random.Range(owner.stalkNoiseCooldownMin, owner.stalkNoiseCooldownMax);
                     passiveMove = StalkerActionKind.MakeNoise;
                 }
-                bool outOfBand = dist < owner.followMinDistance - 5f || dist > owner.followMaxDistance + 5f;
+                bool outOfBand = watchAfterWithdraw
+                    ? dist < owner.followMinDistance - 5f || dist > owner.withdrawDistance + 25f
+                    : dist < owner.followMinDistance - 5f || dist > owner.followMaxDistance + 5f;
                 if (EpisodeClock.Now >= watchUntil || outOfBand)
                 {
+                    watchAfterWithdraw = false;
                     passiveMove = StalkerActionKind.Follow;
                     hasStand = false;
                     actions.ReleaseHold();
@@ -622,7 +630,13 @@ public class ScriptedStalkerBrain : IStalkerBrain
     void StartWithdraw(Vector3 believed)
     {
         Vector3? facing = EpisodeClock.Now - memory.LastSeenFacingTime < 10f ? memory.LastSeenFacing : (Vector3?)null;
+        // Behind a trunk or rock it can peek past, so it can watch the player from there (owner, 2026-12-09);
+        // else fully behind cover as before; else it backs off in the open.
         hasStand = StalkerCover.TryFindStandPoint(believed, owner.transform.position, owner.withdrawDistance - 10f, owner.withdrawDistance + 10f,
+                                                  60f, facing, owner.playerSeeAngle + 20f, true,
+                                                  BodyRadius, actions.NavFilter, actions.ScratchPath, out standPoint,
+                                                  peek: true, sightMask: owner.obstacleMask, eyeHeight: owner.EyeHeightWorld)
+                   || StalkerCover.TryFindStandPoint(believed, owner.transform.position, owner.withdrawDistance - 10f, owner.withdrawDistance + 10f,
                                                   60f, facing, owner.playerSeeAngle + 20f, true,
                                                   BodyRadius, actions.NavFilter, actions.ScratchPath, out standPoint);
         if (!hasStand)
@@ -634,6 +648,7 @@ public class ScriptedStalkerBrain : IStalkerBrain
             hasStand = true;
         }
         passiveMove = StalkerActionKind.Withdraw;
+        watchAfterWithdraw = false;
         creeping = false;
         unawareTimer = 0f;
         lastWithdrawTime = EpisodeClock.Now;

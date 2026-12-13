@@ -8,7 +8,12 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: BushLeaf1
-    second: {fileID: 2100000, guid: 035ca9889abfe6d4889da00591d19d7c, type: 2}
+    second: {fileID: 2100000, guid: 0b2d8be20ab94fdf978825328f005336, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BushLeaf2.056
+    second: {fileID: 2100000, guid: ddf49f471b4741d1bd9760bf921ab1b8, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

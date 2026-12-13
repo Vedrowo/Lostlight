@@ -15,7 +15,7 @@ using UnityEngine.Rendering;
 public class TimeOfDayTools : EditorWindow
 {
     // Hours rendered, in order (in order matters: the moon takes over as the main light once, like in the game).
-    public static readonly float[] Hours = { 15f, 17f, 17.5f, 18f, 18.5f, 19f, 20f, 22f, 24f };
+    public static float[] Hours = { 15f, 17f, 17.5f, 18f, 18.5f, 19f, 20f, 22f, 24f };
     const int TileWidth = 480, TileHeight = 270, Columns = 3;
 
     float previewHour = 18f;
@@ -62,7 +62,7 @@ public class TimeOfDayTools : EditorWindow
         if (dir != null) EditorUtility.RevealInFinder(dir);
     }
 
-    // Batch mode, on a copy of the project: -executeMethod TimeOfDayTools.RenderBatch [-outDir <dir>] [-treeScale 1.5]
+    // Batch mode, on a copy of the project: -executeMethod TimeOfDayTools.RenderBatch [-outDir <dir>] [-treeScale 1.5] [-hours 17.9,18,18.1]
     public static void RenderBatch()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/MainGame 1.unity");
@@ -72,6 +72,8 @@ public class TimeOfDayTools : EditorWindow
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "-outDir") outDir = args[i + 1];
+            if (args[i] == "-hours")   // for example -hours 17.9,18,18.1 (in order)
+                Hours = System.Array.ConvertAll(args[i + 1].Split(','), h => float.Parse(h, System.Globalization.CultureInfo.InvariantCulture));
             if (args[i] == "-treeScale" && float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f))
                 treeScale = f;
         }

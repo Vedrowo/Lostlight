@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
 
-// Stage 6a (D47): the player bot's light model, view cone and memory.
+// Stage 6a (D47, reworked by D48): the player bot's light model, view cone and memory.
 public class PlayerBotSenseTests
 {
     [Test]
@@ -29,6 +29,14 @@ public class PlayerBotSenseTests
     }
 
     [Test]
+    public void LitLamps_SeenFartherAtNight()
+    {
+        Assert.AreEqual(BotSight.LampRange, BotSight.LampVisibleRange(60f), 1e-3f);
+        Assert.AreEqual(BotSight.LampNightRange, BotSight.LampVisibleRange(-60f), 1e-3f);
+        Assert.Greater(BotSight.LampNightRange, BotSight.LampRange);
+    }
+
+    [Test]
     public void ViewCone()
     {
         Vector3 eye = Vector3.zero;
@@ -40,49 +48,42 @@ public class PlayerBotSenseTests
         Assert.Greater(BotSight.HorizontalHalfAngle(60f, 16f / 9f), 30f);
     }
 
-    static BotMemory MemoryWithSpots()
+    [Test]
+    public void Candles_KnownOnlyOnceSeen_ThenGoneOncePickedUp()
     {
         var m = new BotMemory();
-        m.Reset(new[] { new Vector3(0, 0, 0), new Vector3(100, 0, 0), new Vector3(0, 0, 100) });
-        return m;
+        m.Reset(null);
+        Assert.AreEqual(0, m.CandlesKnown(), "a first-time player knows no candles");
+        Assert.IsTrue(m.SawCandle(2, new Vector3(5, 0, 5), 1f));
+        Assert.IsFalse(m.SawCandle(2, new Vector3(5, 0, 5), 2f), "seen again: not news");
+        Assert.AreEqual(1, m.CandlesKnown());
+        Assert.IsTrue(m.CandleGone(2));
+        Assert.IsFalse(m.CandleGone(2));
+        Assert.AreEqual(0, m.CandlesKnown());
+        Assert.IsFalse(m.CandleGone(7), "never seen: nothing to forget");
     }
 
     [Test]
-    public void Spots_StartUnknown_LampHintsOnlyUnchecked()
+    public void Lamps_Circle_Truck_RememberedOnceSeen()
     {
-        var m = MemoryWithSpots();
-        Assert.AreEqual(3, m.CountSpots(BotMemory.SpotState.Unknown));
-        m.SawLampNear(0, 1f);
-        Assert.AreEqual(BotMemory.SpotState.Hinted, m.Spots[0].State);
-        m.SawSpotEmpty(1, 2f);
-        m.SawLampNear(1, 3f);
-        Assert.AreEqual(BotMemory.SpotState.Empty, m.Spots[1].State, "a lamp does not undo what was seen");
-        m.SawLampNear(-1, 3f);   // no spot near the lamp: nothing happens
-    }
-
-    [Test]
-    public void Spots_CandleSeen_ThenEmptyOncePickedUp()
-    {
-        var m = MemoryWithSpots();
-        m.SawCandleAt(2, 1f);
-        Assert.AreEqual(BotMemory.SpotState.CandleSeen, m.Spots[2].State);
-        m.SawSpotEmpty(2, 5f);
-        Assert.AreEqual(BotMemory.SpotState.Empty, m.Spots[2].State);
-        Assert.AreEqual(5f, m.Spots[2].ChangedAt);
-    }
-
-    [Test]
-    public void NearestSpot_WithinRangeOnly()
-    {
-        var m = MemoryWithSpots();
-        Assert.AreEqual(1, m.NearestSpot(new Vector3(90, 5, 0), 30f));
-        Assert.AreEqual(-1, m.NearestSpot(new Vector3(50, 0, 50), 30f));
+        var m = new BotMemory();
+        m.Reset(null);
+        Assert.IsFalse(m.RitualSeen || m.TruckSeen);
+        Assert.IsTrue(m.SawLamp(0, new Vector3(0, 5, 0), 1f));
+        Assert.IsFalse(m.SawLamp(0, new Vector3(0, 5, 0), 2f));
+        Assert.IsFalse(m.ReachLamps(new Vector3(30, 0, 0), 10f));
+        Assert.IsTrue(m.ReachLamps(new Vector3(5, 0, 0), 10f), "under it, height ignored");
+        Assert.IsTrue(m.SawRitual(new Vector3(1, 0, 1), 3));
+        Assert.AreEqual(3, m.RitualSlots);
+        Assert.IsTrue(m.SawTruck(new Vector3(2, 0, 2)));
+        Assert.IsFalse(m.SawTruck(new Vector3(2, 0, 2)));
     }
 
     [Test]
     public void Stalker_LastSensed_IsTheNewerOfSeenAndHeard()
     {
-        var m = MemoryWithSpots();
+        var m = new BotMemory();
+        m.Reset(null);
         Assert.IsFalse(m.LastStalkerPosition(0f, out _, out _));
         m.SetStalkerInView(true, new Vector3(1, 0, 0), 2f);
         m.SetStalkerInView(false, default, 3f);
@@ -96,6 +97,30 @@ public class PlayerBotSenseTests
         Assert.AreEqual(new Vector3(9, 0, 0), p);
         m.Reset(null);
         Assert.IsFalse(m.LastStalkerPosition(8f, out _, out _));
-        Assert.AreEqual(0, m.Spots.Count);
+        Assert.AreEqual(0, m.Candles.Count);
+    }
+
+    [Test]
+    public void ALitLandmark_IsLitWhileItsLightIsOn_AndLightsWhatIsByIt()
+    {
+        var go = new GameObject("road_lamp");
+        var light = new GameObject("light");
+        light.transform.SetParent(go.transform);
+        light.transform.localPosition = new Vector3(0, 4, 0);
+        var l = light.AddComponent<Light>();
+        var mark = go.AddComponent<Landmark>();
+        try
+        {
+            Assert.IsFalse(mark.IsLit, "not ticked");
+            mark.lit = true;
+            Assert.IsTrue(mark.IsLit);
+            Assert.AreEqual(4f, mark.LightPoint.y, 0.01f, "looked at where its light is");
+            Assert.IsTrue(BotSenses.NearLitLamp(new Vector3(3, 1, 0)), "lights what is by it");
+            Assert.IsFalse(BotSenses.NearLitLamp(new Vector3(30, 1, 0)));
+            l.enabled = false;
+            Assert.IsFalse(mark.IsLit, "its light switched off");
+            Assert.IsFalse(BotSenses.NearLitLamp(new Vector3(3, 1, 0)));
+        }
+        finally { Object.DestroyImmediate(go); }
     }
 }

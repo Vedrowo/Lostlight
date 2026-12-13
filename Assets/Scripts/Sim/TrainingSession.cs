@@ -4,11 +4,12 @@ using UnityEngine;
 // switches training mode on, creates the EpisodeManager with a start preset and seed, and hands the player to a
 // throwaway input source. Nothing changes in the game unless it is asked for:
 //   - in a player: the -training flag (without the trace harness's -stalkerTrace, which runs its own episodes);
-//     options -seed <n> (default 1), -episodes <n> (default 0: until stopped), -player idle|wander|human
-//     (default wander), -preset game|scene (default game), -timeScale <x> (default 1), -episodeSeconds <s>
-//     (time limit, default the EpisodeManager's 600), -frameStep <s> (every frame advances exactly this much game
+//     options -seed <n> (default 1), -episodes <n> (default 0: until stopped), -player idle|wander|bot|human
+//     (default wander), -preset game|random|scene (default game), -timeScale <x> (default 1), -episodeSeconds <s>
+//     (time limit, default the EpisodeManager's 1200), -frameStep <s> (every frame advances exactly this much game
 //     time, as fast as the computer can: repeatable runs; default 0, real time), -botSenses (stage 6a: the player
-//     bot's senses watch along, observe only, and log what they perceive);
+//     bot's senses watch along, observe only, and log what they perceive), -persona runner|sneaker|hider|fighter|balanced
+//     (stage 6d: the bot's persona, default balanced; also -player bot:<persona>);
 //   - in the Editor: Lostlight > Training > Play Episodes (the menu sets the options, then enters Play mode);
 //   - the training scene (step 5d, TrainingArena): it loads the map and calls Begin itself, with its own settings
 //     and the command-line options on top.
@@ -21,9 +22,12 @@ public static class TrainingSession
         public string Player;
         public string Preset;
         public float TimeScale;
+        public float PlaySpeed;        // Editor only: with a frame step, how many times real speed to play (default 1)
         public float EpisodeSeconds;   // 0: the EpisodeManager's default
         public float FrameStep;        // 0: real time
         public bool BotSenses;         // stage 6a: add the player bot's senses (observe only) to the player
+        public string Persona;         // the player bot's persona (BotPersona; stage 6d), default balanced
+        public int[] EpisodeSeeds;     // these episode seeds in turn instead of the run seed's (replaying known episodes)
     }
 
     public static Options Defaults() =>
@@ -65,12 +69,16 @@ public static class TrainingSession
         if (!string.IsNullOrEmpty(request))
         {
             var parts = request.Split(';');
-            if (parts.Length == 4)
+            if (parts.Length >= 4)
             {
                 int.TryParse(parts[0], out options.Seed);
                 int.TryParse(parts[1], out options.Episodes);
                 options.Player = parts[2];
                 options.Preset = parts[3];
+                // Optional: frame step, then episode seeds separated by commas (Play Episodes (Bot Player, Loss)).
+                if (parts.Length > 4) float.TryParse(parts[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out options.FrameStep);
+                if (parts.Length > 5 && parts[5].Length > 0) options.EpisodeSeeds = System.Array.ConvertAll(parts[5].Split(','), int.Parse);
+                if (parts.Length > 6) float.TryParse(parts[6], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out options.PlaySpeed);
                 return true;
             }
         }
@@ -94,6 +102,7 @@ public static class TrainingSession
                 case "-seed": int.TryParse(value, out options.Seed); break;
                 case "-episodes": int.TryParse(value, out options.Episodes); break;
                 case "-player": options.Player = value; break;
+                case "-persona": options.Persona = value; break;
                 case "-preset": options.Preset = value; break;
                 case "-timeScale": float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out options.TimeScale); break;
                 case "-episodeSeconds": float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out options.EpisodeSeconds); break;
@@ -119,7 +128,25 @@ public static class TrainingSession
         if (options.EpisodeSeconds > 0f) manager.maxEpisodeSeconds = options.EpisodeSeconds;
         if (options.TimeScale > 0f && options.TimeScale != 1f) Time.timeScale = options.TimeScale;
         if (options.FrameStep > 0f) Time.captureDeltaTime = options.FrameStep;
+        // In the Editor a fixed frame step plays at about real speed times PlaySpeed (frames per second capped), so
+        // an episode can be watched; the game's own time scale changes (hit pause) do not undo it (owner, 2026-12-09:
+        // double speed). The game advances the same per frame, so it plays as a headless run would.
+        if (options.FrameStep > 0f && Application.isEditor) QualitySettings.vSyncCount = 0;   // else the screen's rate caps it
+        if (options.FrameStep > 0f && Application.isEditor)
+            Application.targetFrameRate = Mathf.RoundToInt(Mathf.Max(0.1f, options.PlaySpeed > 0f ? options.PlaySpeed : 1f) / options.FrameStep);
+        if (options.EpisodeSeeds != null && options.EpisodeSeeds.Length > 0)
+        {
+            var seeds = options.EpisodeSeeds;
+            manager.SeedForEpisode = n => seeds[(n - 1) % seeds.Length];
+        }
 
+        // "bot:<persona>" is the bot with that persona (the Editor menu; stage 6d).
+        if (options.Player != null && options.Player.StartsWith("bot:"))
+        {
+            options.Persona = options.Player.Substring(4);
+            options.Player = "bot";
+        }
+        if (string.IsNullOrEmpty(options.Persona)) options.Persona = BotPersona.Balanced;
         var player = Object.FindAnyObjectByType<PlayerMovement>();
         var router = player.InputRouter != null ? player.InputRouter : PlayerInputRouter.Find();
         IPlayerInputSource source = null;
@@ -127,6 +154,35 @@ public static class TrainingSession
         {
             case "idle": source = new IdleInputSource(); break;
             case "human": break;   // keyboard and mouse
+            case "bot":   // stage 6b: the player bot plays
+                var bot = player.GetComponent<PlayerBot>();
+                if (bot == null) bot = player.gameObject.AddComponent<PlayerBot>();
+                // "a,b,c": a playlist, episode n with the n-th persona (owner, 2026-12-12).
+                string[] playlist = options.Persona.Contains(",") ? options.Persona.Split(',') : null;
+                if (playlist != null)
+                {
+                    options.Persona = playlist[0];
+                    var playlistBot = bot;
+                    var baseSeed = manager.SeedForEpisode;
+                    manager.SeedForEpisode = n =>
+                    {
+                        loggedPersona = playlist[(n - 1) % playlist.Length];
+                        playlistBot.SwitchPersona(loggedPersona);
+                        return baseSeed != null ? baseSeed(n) : n;
+                    };
+                }
+                if (!BotPersona.IsKnown(options.Persona))
+                {
+                    Debug.LogWarning($"TrainingSession: unknown persona \"{options.Persona}\"; using \"{BotPersona.Balanced}\".");
+                    options.Persona = BotPersona.Balanced;
+                }
+                bot.persona = options.Persona;   // applied in the bot's Start
+                loggedPersona = options.Persona;
+                EpisodeManager.EpisodeStarted -= LogPersona;   // once, also after a Play mode without domain reload
+                EpisodeManager.EpisodeStarted += LogPersona;
+                bot.drive = true;
+                source = bot;
+                break;
             default:
                 if (options.Player != "wander") Debug.LogWarning($"TrainingSession: unknown player \"{options.Player}\"; using \"wander\".");
                 options.Player = "wander";
@@ -134,12 +190,21 @@ public static class TrainingSession
                 break;
         }
         if (router != null && source != null) router.SetSource(source);
+        // Debug flight (double-tap Jump, Editor and development builds) is for a person testing the map: a bot's
+        // quick jumps when unsticking toggled it and it flew to the circle (owner's replay 2026-12-10).
+        if (source != null) player.allowDebugFlight = false;
         if (options.BotSenses && player.GetComponent<PlayerBot>() == null) player.gameObject.AddComponent<PlayerBot>();
 
         Current = options;
         IsRunning = true;
-        Debug.LogWarning($"TrainingSession: episodes running (seed {options.Seed}, preset {options.Preset}, player {options.Player}, " +
+        Debug.LogWarning($"TrainingSession: episodes running (seed {options.Seed}, preset {options.Preset}, player {options.Player}" +
+                         (options.Player == "bot" ? $" ({options.Persona})" : "") + ", " +
                          (options.FrameStep > 0f ? $"frame step {options.FrameStep} s, " : $"time scale {Time.timeScale}, ") +
                          (options.Episodes > 0 ? options.Episodes + " episodes)." : "until stopped)."));
     }
+
+    static string loggedPersona;
+
+    // Every bot episode's log names its persona (stage 6d).
+    static void LogPersona(EpisodeInfo episode) => RunLog.Event("bot.persona").Str("persona", loggedPersona).Send();
 }

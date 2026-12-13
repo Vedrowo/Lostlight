@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: 3f69304ade7943be946cae9a2dcfc24b
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - gradeProfile: {fileID: 11400000, guid: baca7ab6c549463a9793903ee96e742b, type: 2}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

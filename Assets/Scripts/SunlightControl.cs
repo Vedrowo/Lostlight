@@ -61,6 +61,9 @@ public class SunlightControl : MonoBehaviour
 
     [Header("Moon")]
     public float moonYawOffset = 10f;
+    [Tooltip("While it is up, the moon (light and disk) is never lower than this (degrees); it still reaches 90 at midnight. " +
+             "Keeps the evening from getting darker than midnight with long shadows from a low moon (owner, 2026-12-10). 0: the real path.")]
+    [Range(0f, 80f)] public float moonMinLightElevation = 40f;
 
     [Header("Fog (global)")]
     public bool enableFog = true;
@@ -91,6 +94,48 @@ public class SunlightControl : MonoBehaviour
     public float moonSize = 1.3f;
     public float moonBrightness = 2f;
     public Color moonDiskColor = new Color(0.92f, 0.94f, 1f);
+
+    [Header("Dusk sky matches the world (owner, 2026-12-12; PROPOSED values)")]
+    [Tooltip("At dusk the forest and mountains fade into the dark fog while the procedural sky stayed bright blue. " +
+             "On: a fog-coloured haze is laid over the sky (thickest at the horizon) and the sky follows nightDarkness like the ambient light. " +
+             "Off: the sky as before.")]
+    public bool skyMatchesWorld = true;
+    [Tooltip("The sky keeps the real sun as its light source after sunset, so it does not jump when the moon takes over (18:00). " +
+             "The moon still becomes the main light for shadows and fog. Off: the moon becomes the sky's source too (the old way).")]
+    public bool skyKeepsSun = true;
+    [Tooltip("The haze fades in between these sun elevations (degrees; 4 is about 17:45, -6 about 18:25) and stays at night.")]
+    public float skyHazeStartElevation = 4f;
+    public float skyHazeFullElevation = -6f;
+    [Tooltip("Haze opacity at the horizon and overhead, once it is fully in.")]
+    [Range(0f, 1f)] public float skyHazeHorizon = 0.9f;
+    [Range(0f, 1f)] public float skyHazeZenith = 0.5f;
+    [Tooltip("How fast the haze thins with height: lower keeps it thick higher up.")]
+    [Range(0.1f, 3f)] public float skyHazeFalloff = 0.6f;
+    [Tooltip("Haze colour = the fog colour times this. Raise it if the sky is now darker than the far mountains.")]
+    [Range(0f, 2f)] public float skyHazeBrightness = 1f;
+    [Tooltip("Greys the fog, ambient light and sky tint during the transition (0 = off, 1 = fully grey). " +
+             "Rises from duskGreyStartElevation to its peak and is gone again at duskGreyEndElevation, so day and night stay as tuned.")]
+    [Range(0f, 1f)] public float duskGrey = 0.3f;
+    public float duskGreyStartElevation = 10f;
+    public float duskGreyPeakElevation = -10f;
+    public float duskGreyEndElevation = -28f;
+
+    [Header("Volumetric fog: lower top, and night (owner, 2026-12-13; PROPOSED values)")]
+    [Tooltip("Height (m) where the Global Volume's volumetric fog thins to nothing, day and night (the profile's is 200). " +
+             "Lower settles the mist in the valleys, so the mountain tops stand darker above it. 0 keeps the profile's.")]
+    [UnityEngine.Serialization.FormerlySerializedAs("nightFogMaxHeight")]
+    public float fogMaxHeight = 100f;
+    [Tooltip("The fog is lit only by the main light, the moon at night, so far mist glowed white in front of the mountains. " +
+             "On: a runtime volume (never saved), faded in between the elevations below, shortens how far the fog reaches, " +
+             "so the forest keeps its mist and the far mountains lose the glow. Off: the profile's fog at night.")]
+    public bool driveNightFog = true;
+    [Tooltip("Metres the fog reaches at night (the profile's is 512). 0 keeps the profile's.")]
+    public float nightFogDistance = 150f;
+    [Tooltip("The fog tint at night; the profile's own is 1.3 white. Lower is darker.")]
+    [ColorUsage(false, true)] public Color nightFogColor = new Color(1.3041189f, 1.3041189f, 1.3041189f);
+    [Tooltip("Sun elevations (degrees) over which the night fog fades in: -1 is when the moon takes over (about 18:05), -10 about 18:40.")]
+    public float nightFogStartElevation = -1f;
+    public float nightFogFullElevation = -10f;
 
     [Header("Cloud lighting by day and night (L5, PROPOSED values)")]
     [Tooltip("Overrides the Volumetric Clouds light dimmers of the global volume through a runtime volume (never saved). " +
@@ -128,7 +173,6 @@ public class SunlightControl : MonoBehaviour
     [HideInInspector] public float nightThreshold = 0.25f;
 
     Coroutine _runningTransition;
-    bool _sunIsActive = true;
     float _debugTimer;
     float _sunDiskMode = -1f;
     SkyLook _current;
@@ -137,6 +181,9 @@ public class SunlightControl : MonoBehaviour
     GameObject _cloudVolumeObject;
     VolumeProfile _cloudProfile;
     VolumetricClouds _cloudOverride;
+    GameObject _fogVolumeObject;
+    Volume _fogHeightVolume, _fogNightVolume;
+    VolumetricFogVolumeComponent _fogHeight, _fogNight;
 
     void Awake()
     {
@@ -239,6 +286,17 @@ public class SunlightControl : MonoBehaviour
         _runningTransition = null;
     }
 
+    // The moon's pitch: opposite the sun (n * 360 + 90), but while it is up its elevation is lifted from
+    // moonMinLightElevation at the horizon to 90 at midnight, so midnight is unchanged.
+    float MoonPitch(float n)
+    {
+        float p = Mathf.Repeat(n * 360f + 90f, 360f);   // 0..90 rising (evening), 90..180 setting (morning)
+        if (moonMinLightElevation <= 0f || p >= 180f) return p;
+        float elevation = p <= 90f ? p : 180f - p;
+        float lifted = Mathf.Lerp(moonMinLightElevation, 90f, elevation / 90f);
+        return p <= 90f ? lifted : 180f - lifted;
+    }
+
     // The sun's elevation in degrees above the horizon (its pitch is n * 360 - 90).
     public static float SunElevation(float n) => Mathf.Asin(Mathf.Sin((n * 360f - 90f) * Mathf.Deg2Rad)) * Mathf.Rad2Deg;
 
@@ -265,6 +323,7 @@ public class SunlightControl : MonoBehaviour
         float n = timeOfDay / 24f;
         float elevation = SunElevation(n);
         _current = EvaluateLooks(elevation);
+        ApplyDuskGrey(ref _current, elevation);
         float night = NightLightScale(n);
 
         // --- Sun ---
@@ -279,7 +338,7 @@ public class SunlightControl : MonoBehaviour
         // --- Moon (opposite the sun) ---
         if (moon != null)
         {
-            moon.transform.rotation = Quaternion.Euler(n * 360f + 90f, 45f + moonYawOffset, 0f);
+            moon.transform.rotation = Quaternion.Euler(MoonPitch(n), 45f + moonYawOffset, 0f);
             moon.color = _current.moonColor;
             moon.intensity = _current.moonIntensity * night;
         }
@@ -301,7 +360,9 @@ public class SunlightControl : MonoBehaviour
         var sky = RenderSettings.skybox;
         if (sky != null)
         {
-            if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", _current.skyExposure);
+            // With skyMatchesWorld the sky darkens with the ambient light (nightDarkness, D40) instead of staying brighter.
+            float exposure = _current.skyExposure * (skyMatchesWorld ? night : 1f);
+            if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", exposure);
             if (sky.HasProperty("_SkyTint")) sky.SetColor("_SkyTint", _current.skyTint);
             if (sky.HasProperty("_GroundColor")) sky.SetColor("_GroundColor", _current.skyGround);
         }
@@ -319,11 +380,10 @@ public class SunlightControl : MonoBehaviour
         UpdateNightSky(elevation);
         UpdateSkyVolume(elevation);
 
-        if (wantSun != _sunIsActive)
-        {
-            _sunIsActive = wantSun;
-            RenderSettings.sun = wantSun ? sun : moon;
-        }
+        // skyKeepsSun: the sky source stays the real (switched-off) sun, so the procedural sky keeps darkening with it;
+        // URP then takes the brightest enabled directional light, the moon, as the main light by itself.
+        Light skySource = wantSun || (skyKeepsSun && sun != null) ? sun : moon;
+        if (RenderSettings.sun != skySource) RenderSettings.sun = skySource;
     }
 
     // ---------- Cloud lighting (L5) ----------
@@ -332,6 +392,7 @@ public class SunlightControl : MonoBehaviour
     // the two dimmers, so the profile asset is never changed. Public so the render tool can use it in Edit mode.
     public void EnsureSkyVolume()
     {
+        EnsureFogVolumes();
         if (!driveCloudLighting || _cloudVolumeObject != null) return;
         _cloudProfile = ScriptableObject.CreateInstance<VolumeProfile>();
         _cloudProfile.hideFlags = HideFlags.HideAndDontSave;
@@ -353,11 +414,64 @@ public class SunlightControl : MonoBehaviour
         _cloudVolumeObject = null;
         _cloudProfile = null;
         _cloudOverride = null;
+        DestroyFogProfile(_fogHeightVolume);
+        DestroyFogProfile(_fogNightVolume);
+        if (_fogVolumeObject != null) { if (Application.isPlaying) Destroy(_fogVolumeObject); else DestroyImmediate(_fogVolumeObject); }
+        _fogVolumeObject = null;
+        _fogHeightVolume = _fogNightVolume = null;
+        _fogHeight = _fogNight = null;
+    }
+
+    // Fog (2026-12-13): two global volumes on one hidden object. The height volume (weight 1) lowers the fog's top all
+    // day; the night volume's weight does the day-night blending, so at weight 0 the fog is the profile's own.
+    void EnsureFogVolumes()
+    {
+        if (_fogVolumeObject != null) return;
+        _fogVolumeObject = new GameObject("FogVolumes (runtime)") { hideFlags = HideFlags.HideAndDontSave };
+        _fogHeightVolume = AddFogVolume(101f, out _fogHeight);
+        _fogNightVolume = AddFogVolume(102f, out _fogNight);
+        UpdateFog(SunElevation(timeOfDay / 24f));
+    }
+
+    Volume AddFogVolume(float priority, out VolumetricFogVolumeComponent fog)
+    {
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        profile.hideFlags = HideFlags.HideAndDontSave;
+        fog = profile.Add<VolumetricFogVolumeComponent>();
+        var volume = _fogVolumeObject.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = priority;
+        volume.sharedProfile = profile;
+        return volume;
+    }
+
+    static void DestroyFogProfile(Volume volume)
+    {
+        if (volume == null || volume.sharedProfile == null) return;
+        var profile = volume.sharedProfile;
+        foreach (var c in profile.components) if (c != null) { if (Application.isPlaying) Destroy(c); else DestroyImmediate(c); }
+        if (Application.isPlaying) Destroy(profile); else DestroyImmediate(profile);
+    }
+
+    void UpdateFog(float elevation)
+    {
+        if (_fogVolumeObject == null) return;
+        _fogHeight.maximumHeight.overrideState = true;
+        _fogHeight.maximumHeight.value = fogMaxHeight;
+        _fogHeightVolume.weight = fogMaxHeight > 0f ? 1f : 0f;
+
+        _fogNight.tint.overrideState = true;
+        _fogNight.tint.value = nightFogColor;
+        _fogNight.distance.overrideState = nightFogDistance > 0f;
+        _fogNight.distance.value = nightFogDistance;
+        _fogNightVolume.weight = driveNightFog
+            ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightFogStartElevation, nightFogFullElevation, elevation)) : 0f;
     }
 
     // Same fade as the stars: day values until the night sky starts, night values once it is fully there.
     void UpdateSkyVolume(float elevation)
     {
+        UpdateFog(elevation);
         if (_cloudOverride == null) return;
         float night = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightSkyStartElevation, nightSkyFullElevation, elevation));
         _cloudOverride.ambientLightProbeDimmer.value = Mathf.Lerp(cloudDayAmbientDimmer, cloudNightAmbientDimmer, night);
@@ -370,7 +484,7 @@ public class SunlightControl : MonoBehaviour
     // never saved in the scene. Public so the render tool can show it in Edit mode.
     public void EnsureNightSky()
     {
-        if (!nightSkyEnabled || _nightSky != null) return;
+        if (!(nightSkyEnabled || skyMatchesWorld) || _nightSky != null) return;
         var shader = Resources.Load<Shader>("LostlightNightSky");
         if (shader == null) { Debug.LogWarning("[SunlightControl] Night sky shader not found (Assets/Resources/LostlightNightSky.shader)."); return; }
         _nightSkyMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
@@ -409,9 +523,16 @@ public class SunlightControl : MonoBehaviour
     void UpdateNightSky(float elevation)
     {
         if (_nightSkyMaterial == null) return;
-        float visibility = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightSkyStartElevation, nightSkyFullElevation, elevation));
-        _nightSky.SetActive(visibility > 0.001f);
+        float visibility = nightSkyEnabled ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nightSkyStartElevation, nightSkyFullElevation, elevation)) : 0f;
+        float haze = skyMatchesWorld ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(skyHazeStartElevation, skyHazeFullElevation, elevation)) : 0f;
+        _nightSky.SetActive(visibility > 0.001f || haze > 0.001f);
         _nightSkyMaterial.SetFloat("_Visibility", visibility);
+        Color hazeColor = _current.fogColor * skyHazeBrightness;
+        hazeColor.a = 1f;
+        _nightSkyMaterial.SetColor("_HazeColor", hazeColor);
+        _nightSkyMaterial.SetFloat("_HazeHorizon", skyHazeHorizon * haze);
+        _nightSkyMaterial.SetFloat("_HazeZenith", skyHazeZenith * haze);
+        _nightSkyMaterial.SetFloat("_HazeFalloff", skyHazeFalloff);
         _nightSkyMaterial.SetFloat("_StarAmount", starAmount);
         _nightSkyMaterial.SetFloat("_StarSize", starSize);
         _nightSkyMaterial.SetFloat("_StarBrightness", starBrightness);
@@ -419,6 +540,33 @@ public class SunlightControl : MonoBehaviour
         _nightSkyMaterial.SetFloat("_MoonBrightness", moonBrightness);
         _nightSkyMaterial.SetColor("_MoonColor", moonDiskColor);
         if (moon != null) _nightSkyMaterial.SetVector("_MoonDir", -moon.transform.forward);
+    }
+
+    // ---------- Dusk grey (owner, 2026-12-12) ----------
+    // Pulls the fog, ambient and sky tint part way to their own grey during the transition only: a rise from
+    // duskGreyStartElevation to the peak, a fall to nothing at duskGreyEndElevation.
+    float DuskGreyWeight(float elevation)
+    {
+        float up = Mathf.InverseLerp(duskGreyStartElevation, duskGreyPeakElevation, elevation);
+        float down = Mathf.InverseLerp(duskGreyEndElevation, duskGreyPeakElevation, elevation);
+        return duskGrey * Mathf.SmoothStep(0f, 1f, Mathf.Min(up, down));
+    }
+
+    void ApplyDuskGrey(ref SkyLook look, float elevation)
+    {
+        float g = DuskGreyWeight(elevation);
+        if (g <= 0f) return;
+        look.fogColor = Greyed(look.fogColor, g);
+        look.ambientSky = Greyed(look.ambientSky, g);
+        look.ambientEquator = Greyed(look.ambientEquator, g);
+        look.ambientGround = Greyed(look.ambientGround, g);
+        look.skyTint = Greyed(look.skyTint, g);
+    }
+
+    static Color Greyed(Color c, float t)
+    {
+        float l = c.r * 0.299f + c.g * 0.587f + c.b * 0.114f;
+        return Color.Lerp(c, new Color(l, l, l, c.a), t);
     }
 
     // Right-click the component header: puts the looks back to the values in the code (after the code's values change,
@@ -491,8 +639,8 @@ public class SunlightControl : MonoBehaviour
         new SkyLook { name = "Sunset", sunElevation = 0f,
             sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0.4f,
             moonColor = new Color(0.6f, 0.68f, 0.88f), moonIntensity = 0f,
-            ambientSky = new Color(0.20f, 0.21f, 0.36f), ambientEquator = new Color(0.34f, 0.25f, 0.27f), ambientGround = new Color(0.10f, 0.08f, 0.13f),
-            fogColor = new Color(0.42f, 0.36f, 0.42f), fogDensity = 0.005f,   // was 0.008
+            ambientSky = new Color(0.20f, 0.21f, 0.36f), ambientEquator = new Color(0.27f, 0.23f, 0.27f), ambientGround = new Color(0.10f, 0.08f, 0.13f),   // equator was (0.34, 0.25, 0.27)
+            fogColor = new Color(0.27f, 0.25f, 0.31f), fogDensity = 0.005f,   // was (0.42, 0.36, 0.42): mountains pink and brighter than the sky at 18:00 (owner, 2026-12-13); density was 0.008
             skyExposure = 0.7f, skyTint = new Color(0.8f, 0.42f, 0.6f), skyGround = new Color(0.20f, 0.13f, 0.25f) },
         new SkyLook { name = "Blue hour", sunElevation = -14f,
             sunColor = new Color(1f, 0.55f, 0.30f), sunIntensity = 0f,

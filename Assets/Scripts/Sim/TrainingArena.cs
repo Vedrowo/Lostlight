@@ -23,7 +23,7 @@ public class TrainingArena : MonoBehaviour
     public string player = "wander";
     [Tooltip("game (random starts) or scene (the map's own positions).")]
     public string preset = EpisodeStarts.Game;
-    [Tooltip("Game seconds before an episode ends as a timeout (0: the episode manager's default, 600).")]
+    [Tooltip("Game seconds before an episode ends as a timeout (0: the episode manager's default, 1200).")]
     public float episodeSeconds = 0f;
     [Tooltip("Speed when watching (1 = real time).")]
     public float timeScale = 1f;
